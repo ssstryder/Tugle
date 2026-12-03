@@ -37,6 +37,10 @@ async def itunes_proxy(request: Request):
 
 @router.get("/audio/{entrada_id}")
 async def audio(entrada_id: str, request: Request):
+    return await responder_audio(entrada_id, request)
+
+
+async def responder_audio(entrada_id: str, request: Request) -> Response:
     async with Sessao() as sessao:
         faixa = await sessao.get(Faixa, entrada_id)
     if not faixa:

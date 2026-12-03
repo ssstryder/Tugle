@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from tugle.config import LISBOA
 from tugle.db import Faixa, Sessao
-from tugle.limites import exigir_chave_admin, limitar_puzzle_stream
+from tugle.limites import exigir_chave_admin, limitar_puzzle_stream, limitar_verificacao
 from tugle.puzzle import (
     candidatos_resposta, gerar_e_guardar, montar_lista_stream, obter_ou_criar,
-    obter_ou_criar_modo, para_cliente,
+    obter_ou_criar_modo, para_cliente, puzzle_guardado, revelar_entrada, verificar_palavras,
 )
+from tugle.rotas.proxy import responder_audio
 
 router = APIRouter()
 
@@ -98,3 +102,56 @@ async def opcoes_modo(desde: int = 1990, min_faixas: int = 0) -> dict:
         "decadas": sorted(d for d, n in contagem.items() if n >= min_faixas),
         "contagem_decadas": {str(d): n for d, n in sorted(contagem.items())},
     }
+
+
+# --------------------------------------------- verificação no servidor
+
+_ID_PUZZLE = re.compile(r"^\d{4}-\d{2}-\d{2}(--[a-z]+--[a-z0-9]+)?$")
+
+
+async def _puzzle_ou_404(pid: str) -> dict:
+    if not _ID_PUZZLE.match(pid):
+        raise HTTPException(400, "Puzzle inválido.")
+    puzzle = await puzzle_guardado(pid)
+    if not puzzle:
+        raise HTTPException(404, "Puzzle não encontrado.")
+    return puzzle
+
+
+class PedidoPalavra(BaseModel):
+    entrada: str = Field(max_length=8)
+    palavra: str = Field(max_length=40)
+
+
+class PedidoVerificar(BaseModel):
+    pedidos: list[PedidoPalavra] = Field(max_length=40)
+
+
+class PedidoRevelar(BaseModel):
+    entrada: str = Field(max_length=8)
+    tipo: Literal["letra", "palavra"]
+    letras: list[str] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/puzzle/{pid}/verificar")
+async def verificar(pid: str, dados: PedidoVerificar, _: None = Depends(limitar_verificacao)) -> dict:
+    puzzle = await _puzzle_ou_404(pid)
+    return {"resultados": verificar_palavras(puzzle, [(p.entrada, p.palavra) for p in dados.pedidos])}
+
+
+@router.post("/puzzle/{pid}/revelar")
+async def revelar(pid: str, dados: PedidoRevelar, _: None = Depends(limitar_verificacao)) -> dict:
+    puzzle = await _puzzle_ou_404(pid)
+    resultado = revelar_entrada(puzzle, dados.entrada, dados.tipo, [x[:2] for x in dados.letras])
+    if resultado is None:
+        raise HTTPException(404, "Entrada não encontrada.")
+    return resultado
+
+
+@router.get("/puzzle/{pid}/audio/{numero}")
+async def audio_do_puzzle(pid: str, numero: int, request: Request):
+    puzzle = await _puzzle_ou_404(pid)
+    entradas = puzzle.get("entradas", [])
+    if not (1 <= numero <= len(entradas)):
+        raise HTTPException(404, "Sem áudio para esta entrada.")
+    return await responder_audio(entradas[numero - 1]["id"], request)

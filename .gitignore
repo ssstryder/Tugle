@@ -20,3 +20,4 @@ tugle.db-journal
 *.db-wal
 *.db-shm
 .claude/settings.local.json
+.claude/worktrees/

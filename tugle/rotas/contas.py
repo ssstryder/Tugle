@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from tugle.db import Conta, Jogador, ProgressoConta, Sessao, SessaoConta
 from tugle.limites import limitar_conta, limitar_progresso
+from tugle.nomes import limpar_nome
 
 router = APIRouter()
 
@@ -74,7 +75,7 @@ async def registar_conta(dados: DadosRegisto, _: None = Depends(limitar_conta)) 
         raise HTTPException(400, "Email inválido.")
     if len(dados.password) < 6:
         raise HTTPException(400, "A password tem de ter pelo menos 6 caracteres.")
-    nome = (dados.nome or "Jogador").strip()[:24] or "Jogador"
+    nome = limpar_nome(dados.nome)
     agora = dt.datetime.now(dt.timezone.utc).isoformat()
     async with Sessao() as sessao:
         if await sessao.get(Conta, email):
