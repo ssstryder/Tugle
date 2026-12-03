@@ -21,8 +21,8 @@ def gerar_grelha(entradas: list[dict]) -> dict:
     falhadas: list[str] = []
 
     def testar(p, r, c, direcao):
-        if any(b["r"] == r and b["c"] == c and b["dir"] == direcao for b in colocadas):
-            return None  # já há uma palavra a começar exatamente aqui, na mesma direção
+        if any(b["r"] == r and b["c"] == c for b in colocadas):
+            return None  # já há uma palavra a começar nesta casa: cada número é uma só palavra
         dr, dc = (1, 0) if direcao == "down" else (0, 1)
         if mapa.get((r - dr, c - dc)):
             return None
