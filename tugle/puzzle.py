@@ -3,6 +3,7 @@ stream, mais a gravacao e a deteccao de puzzles desatualizados."""
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import random
 from uuid import uuid4
@@ -15,7 +16,7 @@ from tugle.config import DIAS_ATE_REPETIR, ENTRADAS_POR_PUZZLE, INICIO_EXCERTO_S
 from tugle.db import Faixa, PuzzleGuardado, Sessao
 from tugle.deezer import garantir_catalogo
 from tugle.grelha import gerar_grelha
-from tugle.texto import TRADUCAO_GENEROS, eh_stopword, genero_traduzido, normalizar
+from tugle.texto import eh_stopword, genero_traduzido, normalizar
 
 
 def candidatos_resposta(faixa: "Faixa") -> list[tuple[str, str]]:
@@ -99,6 +100,7 @@ async def montar_puzzle(data: dt.date) -> dict:
         resultado = await sessao.execute(
             select(Faixa).where(
                 (Faixa.ultima_utilizacao.is_(None)) | (Faixa.ultima_utilizacao < limite)
+                | (Faixa.ultima_utilizacao == data.isoformat())  # regenerar o mesmo dia dá o mesmo puzzle
             )
         )
         candidatas = list(resultado.scalars().all())
@@ -284,16 +286,45 @@ async def obter_ou_criar_modo(data: dt.date, origem: str, decada: int | None) ->
     if origem == "todos" and not decada:
         return await obter_ou_criar(data)  # é literalmente o puzzle do dia normal
     pid = id_puzzle_modo(data, origem, decada)
+    async with _trinco(pid):
+        guardado = await puzzle_guardado(pid)
+        if guardado and not puzzle_desatualizado(guardado):
+            return guardado
+        puzzle = await montar_puzzle_modo(data, origem, decada)
+        await _guardar(pid, puzzle)
+        return puzzle
+
+
+_cache_puzzles: dict[str, dict] = {}
+_trincos: dict[str, asyncio.Lock] = {}
+
+
+def _trinco(pid: str) -> asyncio.Lock:
+    """Um lock por puzzle: vários pedidos à meia-noite ou no arranque não
+    montam o mesmo puzzle em paralelo."""
+    return _trincos.setdefault(pid, asyncio.Lock())
+
+
+async def puzzle_guardado(pid: str) -> dict | None:
+    """O puzzle gravado (com respostas), para verificar palavras. Fica em
+    memória: depois de gravado, um puzzle não muda."""
+    if pid in _cache_puzzles:
+        return _cache_puzzles[pid]
     async with Sessao() as sessao:
         guardado = await sessao.get(PuzzleGuardado, pid)
-        if guardado and not puzzle_desatualizado(guardado.conteudo):
-            return guardado.conteudo
-    puzzle = await montar_puzzle_modo(data, origem, decada)
+    if not guardado:
+        return None
+    if len(_cache_puzzles) > 200:
+        _cache_puzzles.clear()
+    _cache_puzzles[pid] = guardado.conteudo
+    return guardado.conteudo
+
+
+async def _guardar(pid: str, puzzle: dict) -> None:
     async with Sessao() as sessao:
         await sessao.merge(PuzzleGuardado(data=pid, conteudo=puzzle))
         await sessao.commit()
-    return puzzle
-
+    _cache_puzzles[pid] = puzzle
 
 
 async def gerar_e_guardar(data: dt.date) -> dict:
@@ -305,14 +336,95 @@ async def gerar_e_guardar(data: dt.date) -> dict:
             if faixa:
                 faixa.ultima_utilizacao = data.isoformat()
         await sessao.commit()
+    _cache_puzzles[data.isoformat()] = puzzle
     return puzzle
 
 
+def _id_publico(indice: int) -> str:
+    return f"e{indice + 1}"
+
+
 def para_cliente(puzzle: dict) -> dict:
-    p = {**puzzle, "entradas": []}
-    for e in puzzle["entradas"]:
-        p["entradas"].append({**e, "audio": f"/audio/{e['id']}"})
-    return p
+    """O que o browser recebe: grelha, pistas e áudio, SEM as respostas.
+    Os ids das entradas são opacos (e1, e2…) para não deixar chegar à
+    faixa da Deezer, e o áudio passa pelo puzzle. O jogo confirma cada
+    palavra em /puzzle/{id}/verificar."""
+    pid = puzzle["id"]
+    publicos = {e["id"]: _id_publico(i) for i, e in enumerate(puzzle["entradas"])}
+    entradas = []
+    for i, e in enumerate(puzzle["entradas"]):
+        entradas.append({
+            "id": publicos[e["id"]], "pista": e.get("pista"), "genero": e.get("genero"),
+            "decada": e.get("decada"), "inicio": e.get("inicio"),
+            "audio": f"/puzzle/{pid}/audio/{i + 1}",
+        })
+    grelha = puzzle.get("grelha", {})
+    colocadas = [
+        {"entradaId": publicos.get(c["entradaId"], ""), "len": len(c["palavra"]),
+         "r": c["r"], "c": c["c"], "dir": c["dir"], "num": c.get("num")}
+        for c in grelha.get("colocadas", [])
+    ]
+    return {
+        "id": pid, "nome": puzzle.get("nome"), "data": puzzle.get("data"), "tema": puzzle.get("tema"),
+        "verificacao": "servidor", "entradas": entradas,
+        "grelha": {"linhas": grelha.get("linhas", 0), "colunas": grelha.get("colunas", 0), "colocadas": colocadas},
+    }
+
+
+def _entrada_e_palavra(puzzle: dict, id_publico: str) -> tuple[dict, str] | None:
+    try:
+        indice = int(str(id_publico).lstrip("e")) - 1
+    except ValueError:
+        return None
+    entradas = puzzle.get("entradas", [])
+    if not (0 <= indice < len(entradas)):
+        return None
+    entrada = entradas[indice]
+    for c in puzzle.get("grelha", {}).get("colocadas", []):
+        if c.get("entradaId") == entrada["id"]:
+            return entrada, c["palavra"]
+    return None
+
+
+def _info(entrada: dict, palavra: str) -> dict:
+    return {"palavra": palavra, "titulo": entrada.get("titulo"),
+            "artista": entrada.get("artista"), "capa": entrada.get("capa")}
+
+
+def verificar_palavras(puzzle: dict, pedidos: list[tuple[str, str]]) -> dict:
+    """Para cada (id público, palavra escrita): se estiver certa devolve a
+    resposta e a música; se não, só as posições erradas (o mesmo que o
+    jogo já mostrava a vermelho)."""
+    resultados = {}
+    for id_publico, escrita in pedidos:
+        achado = _entrada_e_palavra(puzzle, id_publico)
+        if not achado:
+            continue
+        entrada, palavra = achado
+        escrita = normalizar(escrita or "")
+        if escrita == palavra:
+            resultados[id_publico] = {"certa": True, **_info(entrada, palavra)}
+        else:
+            erradas = [i for i in range(len(palavra)) if i >= len(escrita) or escrita[i] != palavra[i]]
+            resultados[id_publico] = {"certa": False, "erradas": erradas}
+    return resultados
+
+
+def revelar_entrada(puzzle: dict, id_publico: str, tipo: str, letras: list[str] | None = None) -> dict | None:
+    """Ajudas do Check. 'letra': uma letra ainda errada ou vazia, ao acaso;
+    'palavra': a palavra inteira com a música."""
+    achado = _entrada_e_palavra(puzzle, id_publico)
+    if not achado:
+        return None
+    entrada, palavra = achado
+    if tipo == "palavra":
+        return {"certa": True, **_info(entrada, palavra)}
+    letras = [normalizar(x or "")[:1] for x in (letras or [])]
+    faltam = [i for i in range(len(palavra)) if i >= len(letras) or letras[i] != palavra[i]]
+    if not faltam:
+        return {"completa": True}
+    i = random.choice(faltam)
+    return {"indice": i, "letra": palavra[i]}
 
 
 def puzzle_desatualizado(puzzle: dict) -> bool:
@@ -335,25 +447,21 @@ def puzzle_desatualizado(puzzle: dict) -> bool:
         if chave_posicao in posicoes_vistas:
             return True  # duas palavras diferentes a começar na mesma casa e direção
         posicoes_vistas.add(chave_posicao)
-    artistas_atuais = {normalizar(a) for a in ARTISTAS}
+    # Só falhas de estrutura: mudar a lista de artistas ou as traduções de
+    # género não pode fazer o puzzle do dia mudar a meio do dia.
     for e in puzzle.get("entradas", []):
         if not e.get("pista"):
             return True
         if not e.get("inicio"):
             return True
-        if normalizar(e.get("artista", "")) not in artistas_atuais:
-            return True
         if not (3 <= len(normalizar(e.get("resposta", ""))) <= 14):
             return True
-        genero_bruto = (e.get("genero") or "").strip().lower()
-        if genero_bruto in TRADUCAO_GENEROS:
-            return True  # género ainda por traduzir (ex.: "Afrikanische Musik")
     return False
 
 
 async def obter_ou_criar(data: dt.date) -> dict:
-    async with Sessao() as sessao:
-        guardado = await sessao.get(PuzzleGuardado, data.isoformat())
-        if guardado and not puzzle_desatualizado(guardado.conteudo):
-            return guardado.conteudo
-    return await gerar_e_guardar(data)
+    async with _trinco(data.isoformat()):
+        guardado = await puzzle_guardado(data.isoformat())
+        if guardado and not puzzle_desatualizado(guardado):
+            return guardado
+        return await gerar_e_guardar(data)

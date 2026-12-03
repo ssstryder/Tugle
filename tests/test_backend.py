@@ -134,3 +134,64 @@ def test_paginas_levam_versao_nos_estaticos():
         assert refs, ficheiro.name
         for _, caminho, _ in refs:
             assert f'{caminho}?v=' in html, (ficheiro.name, caminho)
+
+
+# --- Respostas só no servidor -----------------------------------------------
+import json as _json
+
+from tugle import puzzle as _puzzle
+
+_PUZZLE_TESTE = {
+    "id": "2026-12-03", "nome": "Tugle de teste", "data": "2026-12-03", "tema": None,
+    "entradas": [
+        {"id": "3711923792", "resposta": "Sabes lá", "titulo": "Sabes lá", "artista": "Bispo",
+         "capa": "https://x/capa.jpg", "genero": "Rap", "decada": 2010, "pista": "Uma música de Bispo.", "inicio": 10},
+        {"id": "999", "resposta": "Ana Moura", "titulo": "Desfado", "artista": "Ana Moura",
+         "capa": "", "genero": "Fado", "decada": 2010, "pista": "Quem canta “Desfado”?", "inicio": 10},
+    ],
+    "grelha": {"linhas": 9, "colunas": 8, "falhadas": ["SEGREDO"], "colocadas": [
+        {"entradaId": "3711923792", "palavra": "SABESLA", "r": 0, "c": 0, "dir": "across", "num": 1},
+        {"entradaId": "999", "palavra": "ANAMOURA", "r": 0, "c": 1, "dir": "down", "num": 2},
+    ]},
+}
+
+
+def test_para_cliente_nao_revela_respostas_nem_faixas():
+    texto_cliente = _json.dumps(_puzzle.para_cliente(_PUZZLE_TESTE), ensure_ascii=False)
+    # (as pistas mencionam o artista ou o título de propósito; o resto não pode aparecer)
+    for segredo in ("SABESLA", "Sabes lá", "ANAMOURA", "Ana Moura", "3711923792", "capa.jpg", "SEGREDO"):
+        assert segredo not in texto_cliente
+    cliente = _puzzle.para_cliente(_PUZZLE_TESTE)
+    assert cliente["verificacao"] == "servidor"
+    assert cliente["grelha"]["colocadas"][0]["len"] == 7
+    assert cliente["entradas"][0]["audio"] == "/puzzle/2026-12-03/audio/1"
+
+
+def test_verificar_palavras_certa_e_errada():
+    r = _puzzle.verificar_palavras(_PUZZLE_TESTE, [("e1", "sabesla"), ("e2", "ANAMOUXX"), ("e9", "X")])
+    assert r["e1"]["certa"] and r["e1"]["titulo"] == "Sabes lá"
+    assert r["e2"] == {"certa": False, "erradas": [6, 7]}
+    assert "e9" not in r
+
+
+def test_revelar_letra_so_onde_falta():
+    r = _puzzle.revelar_entrada(_PUZZLE_TESTE, "e1", "letra", list("SABESL") + [""])
+    assert r == {"indice": 6, "letra": "A"}
+    assert _puzzle.revelar_entrada(_PUZZLE_TESTE, "e1", "letra", list("SABESLA")) == {"completa": True}
+    assert _puzzle.revelar_entrada(_PUZZLE_TESTE, "e2", "palavra")["palavra"] == "ANAMOURA"
+
+
+def test_rota_verificar_usa_o_puzzle_gravado(monkeypatch):
+    from fastapi.testclient import TestClient
+    from tugle.app import app
+    monkeypatch.setitem(_puzzle._cache_puzzles, "2026-12-03", _PUZZLE_TESTE)
+    cliente = TestClient(app)  # sem "with": não corre o arranque (catálogo, rede)
+    r = cliente.post("/puzzle/2026-12-03/verificar", json={"pedidos": [{"entrada": "e1", "palavra": "SABESLA"}]})
+    assert r.status_code == 200 and r.json()["resultados"]["e1"]["certa"]
+    assert cliente.post("/puzzle/x'--/verificar", json={"pedidos": []}).status_code == 400
+
+
+def test_estrutura_valida_nao_depende_da_lista_de_artistas():
+    p = _json.loads(_json.dumps(_PUZZLE_TESTE))
+    p["entradas"][0]["artista"] = "Artista que saiu da lista"
+    assert not _puzzle.puzzle_desatualizado(p)
