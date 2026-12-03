@@ -47,7 +47,7 @@
   .icone-menu{appearance:none;width:38px;height:38px;border-radius:50%;
     border:1px solid var(--linha-forte);background:transparent;cursor:pointer;
     display:flex;align-items:center;justify-content:center;flex-shrink:0;
-    color:rgba(var(--tinta-rgb),.6);transition:border-color .12s,color .12s,background .12s}
+    color:rgba(var(--tinta-rgb),.62);transition:border-color .12s,color .12s,background .12s}
   .icone-menu:hover{border-color:var(--carvao);color:var(--carvao);
     background:rgba(var(--tinta-rgb),.05)}
   .icone-menu svg{width:17px;height:17px}
@@ -56,21 +56,21 @@
   header .marca i{font-style:italic;color:var(--acento)}
   header nav{margin-left:auto;display:flex;gap:16px;align-items:center}
   header nav a, header nav button{background:none;border:0;padding:0;cursor:pointer;
-    font:500 13px/1 var(--sans);color:rgba(var(--tinta-rgb),.5);text-decoration:none}
+    font:500 13px/1 var(--sans);color:rgba(var(--tinta-rgb),.62);text-decoration:none}
   header nav a:hover, header nav button:hover{color:var(--carvao)}
 
   .pagina{max-width:620px;margin:0 auto;padding:0 20px 44px;width:100%;flex:1}
   .fita{font:600 11px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;
-    color:rgba(var(--tinta-rgb),.45);margin-bottom:9px;text-align:center}
+    color:rgba(var(--tinta-rgb),.62);margin-bottom:9px;text-align:center}
   h1{font-family:var(--serif);font-weight:400;font-size:clamp(40px,10vw,64px);
     line-height:.9;margin:0 0 8px;letter-spacing:-.01em;text-align:center}
   h1 i{font-style:italic;color:var(--acento)}
   .subtitulo{margin:0 auto 26px;font-size:14px;line-height:1.5;max-width:380px;
-    color:rgba(var(--tinta-rgb),.55);text-align:center}
+    color:rgba(var(--tinta-rgb),.62);text-align:center}
 
   .placar{display:flex;justify-content:center;gap:34px;margin-bottom:26px}
   .placar div{font-size:11px;letter-spacing:.06em;text-transform:uppercase;
-    color:rgba(var(--tinta-rgb),.45);text-align:center}
+    color:rgba(var(--tinta-rgb),.62);text-align:center}
   .placar strong{display:block;font:400 27px/1.1 var(--serif);color:var(--carvao);
     margin-bottom:3px;letter-spacing:0;text-transform:none}
 
@@ -104,7 +104,7 @@
   .procura{display:flex;gap:8px;margin-bottom:12px}
   .campo{position:relative;flex:1}
   .campo > svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);
-    width:15px;height:15px;color:rgba(var(--tinta-rgb),.35);pointer-events:none}
+    width:15px;height:15px;color:rgba(var(--tinta-rgb),.62);pointer-events:none}
   input[type=text]{width:100%;padding:14px 14px 14px 36px;
     border:1px solid var(--linha-forte);border-radius:99px;
     background:var(--osso);color:var(--carvao);font:400 14px/1.2 var(--sans)}
@@ -119,7 +119,7 @@
     font:400 13.5px/1.3 var(--sans);color:var(--carvao)}
   .sugestoes button:last-child{border-bottom:0}
   .sugestoes button:hover,.sugestoes button.ativa{background:rgba(var(--tinta-rgb),.07)}
-  .sugestoes .quem{display:block;font-size:11.5px;color:rgba(var(--tinta-rgb),.5);
+  .sugestoes .quem{display:block;font-size:11.5px;color:rgba(var(--tinta-rgb),.62);
     margin-top:2px}
 
   .btn{appearance:none;cursor:pointer;text-decoration:none;text-align:center;
@@ -139,16 +139,16 @@
     color:var(--errado)}
   .fila-secundaria{display:flex;justify-content:center;margin-top:2px}
   .fila-secundaria button{background:none;border:0;cursor:pointer;padding:10px;
-    font:500 12.5px/1 var(--sans);color:rgba(var(--tinta-rgb),.45)}
+    font:500 12.5px/1 var(--sans);color:rgba(var(--tinta-rgb),.62)}
   .fila-secundaria button:hover{color:var(--errado)}
 
   .tentativas{list-style:none;margin:14px 0 0;padding:0}
   .tentativas li{padding:10px 14px;border:1px solid var(--linha);border-radius:99px;
     margin-bottom:6px;font-size:13.5px;display:flex;align-items:center;gap:9px}
   .tentativas .marca{font:600 10.5px/1 var(--sans);letter-spacing:.07em;
-    color:rgba(var(--tinta-rgb),.4)}
+    color:rgba(var(--tinta-rgb),.62)}
   .tentativas li.errada .marca{color:var(--errado)}
-  .tentativas li.passada{color:rgba(var(--tinta-rgb),.45)}
+  .tentativas li.passada{color:rgba(var(--tinta-rgb),.62)}
 
   .resultado{border:1px solid var(--linha-forte);border-radius:6px;padding:20px;
     margin-bottom:16px;display:flex;gap:16px;align-items:center}
@@ -159,7 +159,7 @@
   .resultado.falhou .veredito{color:var(--errado)}
   .resultado .titulo{font-family:var(--serif);font-size:24px;line-height:1.1;
     margin-bottom:3px}
-  .resultado .artista{font-size:13.5px;color:rgba(var(--tinta-rgb),.6)}
+  .resultado .artista{font-size:13.5px;color:rgba(var(--tinta-rgb),.62)}
 
   .aviso{font-size:13px;padding:12px 14px;border-radius:6px;margin-bottom:12px;
     background:rgba(var(--tinta-rgb),.06);color:rgba(var(--tinta-rgb),.7);
@@ -179,7 +179,7 @@
   .grupo{margin-bottom:24px;padding-bottom:22px;border-bottom:1px solid var(--linha)}
   .grupo:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
   .grupo > .rotulo{display:block;font:600 11px/1 var(--sans);letter-spacing:.1em;
-    text-transform:uppercase;color:rgba(var(--tinta-rgb),.45);margin-bottom:12px}
+    text-transform:uppercase;color:rgba(var(--tinta-rgb),.62);margin-bottom:12px}
   .pastilhas{display:flex;flex-wrap:wrap;gap:7px}
   .pastilha{appearance:none;cursor:pointer;border:1px solid var(--linha-forte);
     background:transparent;color:rgba(var(--tinta-rgb),.68);border-radius:99px;
@@ -188,17 +188,17 @@
   .pastilha.ativa{background:var(--acento);border-color:var(--acento);color:#fff}
   .pastilha.larga{width:100%;text-align:left}
   .valor-volume{float:right;font:500 11px/1 var(--mono);
-    color:rgba(var(--tinta-rgb),.45);letter-spacing:0}
+    color:rgba(var(--tinta-rgb),.62);letter-spacing:0}
   input[type=range]{width:100%;accent-color:var(--acento);cursor:pointer}
-  .nota-grupo{font-size:12px;line-height:1.45;color:rgba(var(--tinta-rgb),.42);
+  .nota-grupo{font-size:12px;line-height:1.45;color:rgba(var(--tinta-rgb),.62);
     margin:11px 0 0}
   .fechar-lateral{position:absolute;top:20px;right:20px;background:none;border:0;
-    cursor:pointer;font:400 24px/1 var(--sans);color:rgba(var(--tinta-rgb),.4);padding:2px}
+    cursor:pointer;font:400 24px/1 var(--sans);color:rgba(var(--tinta-rgb),.62);padding:2px}
   .fechar-lateral:hover{color:var(--carvao)}
 
   footer{display:flex;align-items:center;gap:10px;padding:20px;max-width:620px;
     margin:0 auto;width:100%;border-top:1px solid var(--linha);
-    font:500 12px/1 var(--sans);color:rgba(var(--tinta-rgb),.4)}
+    font:500 12px/1 var(--sans);color:rgba(var(--tinta-rgb),.62)}
   footer a{color:inherit;text-decoration:none}
   footer a:hover{color:var(--carvao)}
   footer span{color:rgba(var(--tinta-rgb),.25)}
