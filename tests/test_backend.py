@@ -263,3 +263,9 @@ def test_baralhar_prefere_faixas_populares_mas_e_estavel():
     for s in range(200):
         soma += sum(f.popularidade for f in baralhar_por_popularidade(faixas, _random.Random(s))[:16]) / 16
     assert soma / 200 > 55_000  # sem peso seria ~49 500
+
+
+def test_generos_em_alemao_e_ingles_sao_traduzidos():
+    from tugle.texto import genero_traduzido
+    vistos = ["Afrikanische Musik", "Alternativa", "Alternative", "Brasilianische Musik", "Latin Musik", "Música Latina"]
+    assert sorted({genero_traduzido(g) for g in vistos}) == ["Alternativa", "Música africana", "Música brasileira", "Música latina"]

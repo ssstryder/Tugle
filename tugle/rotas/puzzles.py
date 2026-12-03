@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from tugle.config import LISBOA
 from tugle.db import Faixa, Sessao
+from tugle.texto import genero_traduzido
 from tugle.limites import exigir_chave_admin, limitar_puzzle_stream, limitar_verificacao
 from tugle.puzzle import (
     candidatos_resposta, gerar_e_guardar, montar_lista_stream, obter_ou_criar,
@@ -98,7 +99,7 @@ async def opcoes_modo(desde: int = 1990, min_faixas: int = 0) -> dict:
             contagem[f.decada] = contagem.get(f.decada, 0) + 1
 
     return {
-        "generos": sorted({g for g in generos if g}),
+        "generos": sorted({genero_traduzido(g) for g in generos if g}),
         "decadas": sorted(d for d, n in contagem.items() if n >= min_faixas),
         "contagem_decadas": {str(d): n for d, n in sorted(contagem.items())},
     }
