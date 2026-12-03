@@ -15,80 +15,95 @@ from tugle.config import DIAS_ATE_REPETIR, ENTRADAS_POR_PUZZLE, INICIO_EXCERTO_S
 from tugle.db import Faixa, PuzzleGuardado, Sessao
 from tugle.deezer import garantir_catalogo
 from tugle.grelha import gerar_grelha
-from tugle.texto import TRADUCAO_GENEROS, eh_stopword, genero_traduzido, normalizar
+from tugle.texto import TRADUCAO_GENEROS, eh_stopword, genero_traduzido, normalizar, limpar_titulo
 
 
-def candidatos_resposta(faixa: "Faixa") -> list[tuple[str, str]]:
-    """Todas as hipóteses válidas de resposta para esta música, cada uma
-    com várias frases possíveis — a curta e direta é só mais uma opção,
-    não a única, para não ficar sempre a mesma fórmula repetida."""
-    titulo = (faixa.titulo or "").strip()
+TIPOS_PISTA = ("titulo", "artista", "palavra")
+
+
+def _contem(a: str, b: str) -> bool:
+    """Uma resposta normalizada contém (ou está contida noutra) — ANA vs ANAMOURA."""
+    return bool(a and b) and (a in b or b in a)
+
+
+def candidatos_resposta(faixa: "Faixa") -> list[tuple[str, str, str]]:
+    """Hipóteses (resposta, pista, tipo) para esta música. Cada pista dá
+    sempre informação útil (artista, década, género, álbum ou o resto do
+    título) e nunca contém a própria resposta."""
+    titulo = limpar_titulo((faixa.titulo or "").strip())
     artista = (faixa.artista or "").strip()
+    album = limpar_titulo((getattr(faixa, "album", None) or "").strip())
     decada = faixa.decada
     genero = genero_traduzido(faixa.genero) or None
-    candidatos: list[tuple[str, str]] = []
+    if normalizar(album) == normalizar(titulo):
+        album = ""
+    candidatos: list[tuple[str, str, str]] = []
 
-    def cabe(palavra: str) -> bool:
-        return 3 <= len(normalizar(palavra)) <= 14
+    def cabe(palavra: str, minimo: int = 3) -> bool:
+        return minimo <= len(normalizar(palavra)) <= 14
 
-    if cabe(titulo):
-        frases = ["Título da música.", f"Uma música de {artista}."]
+    def junta(resposta: str, frases: list[str], tipo: str) -> None:
+        chave = normalizar(resposta)
+        for f in frases:
+            if chave not in normalizar(f):  # pista nunca revela a resposta
+                candidatos.append((resposta, f, tipo))
+
+    if cabe(titulo) and artista:
+        frases = [f"Uma música de {artista}."]
         if decada:
             frases.append(f"Música de {artista}, dos anos {decada}.")
         if genero:
             frases.append(f"Um tema de {genero}, de {artista}.")
-        candidatos.extend((titulo, f) for f in frases)
+        if album:
+            frases.append(f"De {artista}, do álbum “{album}”.")
+        junta(titulo, frases, "titulo")
 
-    if cabe(artista):
-        frases = ["Nome do artista.", f"Quem canta “{titulo}”?"]
+    if cabe(artista) and titulo:
+        frases = [f"Quem canta “{titulo}”?"]
         if decada:
             frases.append(f"“{titulo}”, dos anos {decada}. Quem canta?")
         if genero:
             frases.append(f"Um tema de {genero} chamado “{titulo}”. Quem o canta?")
-        candidatos.extend((artista, f) for f in frases)
+        if album:
+            frases.append(f"Do álbum “{album}”, com “{titulo}”. De quem é?")
+        junta(artista, frases, "artista")
 
-    palavras_titulo = titulo.split()
-    if len(palavras_titulo) > 1:
-        if cabe(palavras_titulo[0]) and not eh_stopword(palavras_titulo[0]):
-            resto = " ".join(palavras_titulo[1:])
-            candidatos.append((palavras_titulo[0], "Primeira palavra do título."))
-            candidatos.append((palavras_titulo[0], f"Como começa “___ {resto}”?"))
-        if (palavras_titulo[-1] != palavras_titulo[0] and cabe(palavras_titulo[-1])
-                and not eh_stopword(palavras_titulo[-1])):
-            resto = " ".join(palavras_titulo[:-1])
-            candidatos.append((palavras_titulo[-1], "Última palavra do título."))
-            candidatos.append((palavras_titulo[-1], f"Como termina “{resto} ___”?"))
-
-    palavras_artista = artista.split()
-    if len(palavras_artista) > 1:
-        if cabe(palavras_artista[0]) and not eh_stopword(palavras_artista[0]):
-            resto = " ".join(palavras_artista[1:])
-            candidatos.append((palavras_artista[0], "Primeira palavra do nome do artista."))
-            candidatos.append((palavras_artista[0], f"Como começa o nome “___ {resto}”?"))
+    palavras = titulo.split()
+    if len(palavras) > 1:
+        def boa(p: str) -> bool:
+            return cabe(p, 4) and not eh_stopword(p)
+        primeira, ultima = palavras[0], palavras[-1]
+        if boa(primeira):
+            resto = " ".join(palavras[1:])
+            junta(primeira, [f"Como começa “___ {resto}”, de {artista}?"], "palavra")
+        if normalizar(ultima) != normalizar(primeira) and boa(ultima):
+            resto = " ".join(palavras[:-1])
+            junta(ultima, [f"Como termina “{resto} ___”, de {artista}?"], "palavra")
 
     return candidatos
 
 
-def escolher_entrada(faixa: "Faixa", semente: str, usados: set[str]) -> tuple[str, str] | None:
-    """(resposta, pista) escolhidos de forma estável entre as hipóteses
-    válidas — ou None se nenhuma hipótese couber na grelha (3 a 14
-    letras), ou se todas as hipóteses desta música já tiverem sido usadas
-    por outra entrada deste mesmo puzzle (ex.: duas músicas do mesmo
-    artista, ambas a tentar usar o nome do artista como resposta)."""
+def escolher_entrada(faixa: "Faixa", semente: str, usados: set[str],
+                     tipos: dict[str, int] | None = None) -> tuple[str, str] | None:
+    """(resposta, pista) escolhidos de forma estável. Evita respostas já
+    usadas no puzzle (ou contidas numa delas) e, se receber o contador
+    `tipos`, prefere o tipo de pista menos usado até agora, para variar."""
     candidatos = candidatos_resposta(faixa)
     if not candidatos:
         return None
     ordem = candidatos[:]
     random.Random(semente + faixa.id).shuffle(ordem)
-    for resposta, pista in ordem:
+    if tipos is not None:
+        ordem.sort(key=lambda c: tipos.get(c[2], 0))  # sort estável: mantém o baralhar
+    for resposta, pista, tipo in ordem:
         chave = normalizar(resposta)
-        if chave not in usados:
-            usados.add(chave)
-            return (resposta, pista)
-    return None  # todas as hipóteses desta música já estavam ocupadas
-
-    aleatorio = random.Random(semente + faixa.id)
-    return aleatorio.choice(modelos)
+        if any(_contem(chave, u) for u in usados):
+            continue
+        usados.add(chave)
+        if tipos is not None:
+            tipos[tipo] = tipos.get(tipo, 0) + 1
+        return (resposta, pista)
+    return None
 
 
 async def montar_puzzle(data: dt.date) -> dict:
@@ -136,8 +151,9 @@ async def montar_puzzle(data: dt.date) -> dict:
 
     entradas = []
     respostas_usadas: set[str] = set()
+    tipos_usados: dict[str, int] = {}
     for f in candidatas:
-        escolha = escolher_entrada(f, data.isoformat(), respostas_usadas)
+        escolha = escolher_entrada(f, data.isoformat(), respostas_usadas, tipos_usados)
         if not escolha:
             continue
         resposta, pista = escolha
@@ -203,8 +219,9 @@ async def montar_lista_stream(origem: str, decada: int | None, quantidade: int) 
 
     entradas = []
     respostas_usadas: set[str] = set()
+    tipos_usados: dict[str, int] = {}
     for f in candidatas:
-        escolha = escolher_entrada(f, semente, respostas_usadas)
+        escolha = escolher_entrada(f, semente, respostas_usadas, tipos_usados)
         if not escolha:
             continue
         resposta, pista = escolha
@@ -246,8 +263,9 @@ async def montar_puzzle_modo(data: dt.date, origem: str, decada: int | None) -> 
 
     entradas = []
     respostas_usadas: set[str] = set()
+    tipos_usados: dict[str, int] = {}
     for f in candidatas:
-        escolha = escolher_entrada(f, semente, respostas_usadas)
+        escolha = escolher_entrada(f, semente, respostas_usadas, tipos_usados)
         if not escolha:
             continue
         resposta, pista = escolha
