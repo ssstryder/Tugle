@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
 import random
 import re
 import secrets
 
 import bcrypt
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -38,10 +41,39 @@ def gerar_codigo() -> str:
     return "".join(random.choice(letras) for _ in range(6))
 
 
+DURACAO_SESSAO = dt.timedelta(days=90)
+MAX_BYTES_PASSWORD = 72  # o bcrypt não aceita mais do que isto
+# hash a comparar quando a conta não existe, para o login demorar o mesmo
+# (senão o tempo de resposta dizia que emails têm conta)
+_HASH_FALSO = bcrypt.hashpw(b"tugle-sem-conta", bcrypt.gensalt()).decode()
+
+
+def _hash_token(token: str) -> str:
+    """Na base de dados fica só o sha256 do token: quem a ler não consegue
+    entrar nas contas."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _expirada(s: SessaoConta) -> bool:
+    try:
+        criada = dt.datetime.fromisoformat(s.criada_em)
+    except (TypeError, ValueError):
+        return True
+    return dt.datetime.now(dt.timezone.utc) - criada > DURACAO_SESSAO
+
+
+def _validar_password(password: str) -> bytes:
+    dados = password.encode()
+    if len(dados) > MAX_BYTES_PASSWORD:
+        raise HTTPException(400, "A password é demasiado longa (máximo 72 caracteres).")
+    return dados
+
+
 async def criar_sessao_conta(email: str) -> str:
     token = secrets.token_urlsafe(32)
     async with Sessao() as sessao:
-        sessao.add(SessaoConta(token=token, email=email, criada_em=dt.datetime.now(dt.timezone.utc).isoformat()))
+        sessao.add(SessaoConta(token=_hash_token(token), email=email,
+                               criada_em=dt.datetime.now(dt.timezone.utc).isoformat()))
         await sessao.commit()
     return token
 
@@ -55,8 +87,19 @@ async def resolver_conta(authorization: str | None = Header(None)) -> Conta | No
     if not token:
         return None
     async with Sessao() as sessao:
-        sessao_conta = await sessao.get(SessaoConta, token)
+        sessao_conta = await sessao.get(SessaoConta, _hash_token(token))
         if not sessao_conta:
+            # sessão de antes de os tokens serem guardados com hash: passa a hash
+            antiga = await sessao.get(SessaoConta, token)
+            if not antiga:
+                return None
+            sessao_conta = SessaoConta(token=_hash_token(token), email=antiga.email, criada_em=antiga.criada_em)
+            await sessao.delete(antiga)
+            sessao.add(sessao_conta)
+            await sessao.commit()
+        if _expirada(sessao_conta):
+            await sessao.delete(sessao_conta)
+            await sessao.commit()
             return None
         return await sessao.get(Conta, sessao_conta.email)
 
@@ -75,6 +118,7 @@ async def registar_conta(dados: DadosRegisto, _: None = Depends(limitar_conta)) 
         raise HTTPException(400, "Email inválido.")
     if len(dados.password) < 6:
         raise HTTPException(400, "A password tem de ter pelo menos 6 caracteres.")
+    password = _validar_password(dados.password)
     nome = limpar_nome(dados.nome)
     agora = dt.datetime.now(dt.timezone.utc).isoformat()
     async with Sessao() as sessao:
@@ -83,7 +127,7 @@ async def registar_conta(dados: DadosRegisto, _: None = Depends(limitar_conta)) 
         codigo = gerar_codigo()
         while await sessao.get(Jogador, codigo):  # (praticamente nunca colide, mas por garantia)
             codigo = gerar_codigo()
-        senha_hash = bcrypt.hashpw(dados.password.encode(), bcrypt.gensalt()).decode()
+        senha_hash = (await run_in_threadpool(bcrypt.hashpw, password, bcrypt.gensalt())).decode()
         sessao.add(Conta(email=email, senha_hash=senha_hash, nome=nome, codigo=codigo, criada_em=agora))
         sessao.add(Jogador(codigo=codigo, nome=nome, atualizado_em=agora))
         await sessao.commit()
@@ -94,9 +138,12 @@ async def registar_conta(dados: DadosRegisto, _: None = Depends(limitar_conta)) 
 @router.post("/conta/entrar")
 async def entrar_conta(dados: DadosLogin, _: None = Depends(limitar_conta)) -> dict:
     email = dados.email.strip().lower()
+    password = dados.password.encode()
     async with Sessao() as sessao:
         conta = await sessao.get(Conta, email)
-    if not conta or not bcrypt.checkpw(dados.password.encode(), conta.senha_hash.encode()):
+    alvo = conta.senha_hash if conta else _HASH_FALSO
+    certa = len(password) <= MAX_BYTES_PASSWORD and await run_in_threadpool(bcrypt.checkpw, password, alvo.encode())
+    if not conta or not certa:
         raise HTTPException(401, "Email ou password incorretos.")
     token = await criar_sessao_conta(email)
     return {"token": token, "codigo": conta.codigo, "nome": conta.nome, "email": conta.email}
@@ -107,10 +154,11 @@ async def sair_conta(authorization: str | None = Header(None)) -> dict:
     if authorization and authorization.startswith("Bearer "):
         token = authorization.removeprefix("Bearer ").strip()
         async with Sessao() as sessao:
-            s = await sessao.get(SessaoConta, token)
-            if s:
-                await sessao.delete(s)
-                await sessao.commit()
+            for chave in (_hash_token(token), token):
+                s = await sessao.get(SessaoConta, chave)
+                if s:
+                    await sessao.delete(s)
+            await sessao.commit()
     return {"ok": True}
 
 
@@ -132,6 +180,10 @@ async def guardar_progresso_conta(
     conta: Conta = Depends(exigir_conta),
     _: None = Depends(limitar_progresso),
 ) -> dict:
+    if len(puzzle_id) > 64:
+        raise HTTPException(400, "Puzzle inválido.")
+    if len(json.dumps(dados.conteudo)) > 50_000:
+        raise HTTPException(413, "Progresso demasiado grande.")
     agora = dt.datetime.now(dt.timezone.utc).isoformat()
     async with Sessao() as sessao:
         registo = await sessao.get(ProgressoConta, (conta.email, puzzle_id))
