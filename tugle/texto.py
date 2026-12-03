@@ -8,7 +8,7 @@ import unicodedata
 
 def limpar_titulo(t: str) -> str:
     t = re.sub(
-        r"\s*[\(\[][^\)\]]*(remaster|remix|ao vivo|live|version|edit|feat)[^\)\]]*[\)\]]",
+        r"\s*[\(\[][^\)\]]*(remaster|remix|ao vivo|live|version|vers[aã]o|edit|feat|ft\.|ac[uú]stic|acoustic|radio|bonus|demo)[^\)\]]*[\)\]]",
         "", t or "", flags=re.I,
     )
     return t.strip()
@@ -38,6 +38,7 @@ def genero_traduzido(genero: str | None) -> str | None:
 
 
 STOPWORDS_RESPOSTA = {
+    "THE", "AN", "OF", "MY", "YOU", "YOUR", "I", "ME", "TO", "IN", "ON", "AND", "IS", "IT", "FOR", "WE", "BE",
     "A", "AS", "O", "OS", "UM", "UMA", "UNS", "UMAS",
     "DE", "DA", "DO", "DAS", "DOS", "EM", "NA", "NO", "NAS", "NOS",
     "E", "OU", "MAS", "SE", "QUE", "COM", "SEM", "POR", "PARA", "PRA",

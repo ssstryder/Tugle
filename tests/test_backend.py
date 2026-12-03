@@ -195,3 +195,54 @@ def test_estrutura_valida_nao_depende_da_lista_de_artistas():
     p = _json.loads(_json.dumps(_PUZZLE_TESTE))
     p["entradas"][0]["artista"] = "Artista que saiu da lista"
     assert not _puzzle.puzzle_desatualizado(p)
+# --- Pistas ---------------------------------------------------------------
+from types import SimpleNamespace
+
+from tugle.puzzle import candidatos_resposta, escolher_entrada
+from tugle.texto import limpar_titulo as _limpar, normalizar
+
+
+def _faixa(titulo, artista, album="", genero=None, decada=None, id_="1"):
+    return SimpleNamespace(id=id_, titulo=titulo, artista=artista, album=album,
+                           genero=genero, decada=decada)
+
+
+def test_pistas_dao_sempre_informacao_e_nao_revelam_resposta():
+    for f in [_faixa("Hora de Ponta", "Ana Moura", "Casa Guilhermina", "Pop", "2020"),
+              _faixa("Como Eu", "Bárbara Tinoco"), _faixa("Moça", "Nenny", decada="2020")]:
+        for resposta, pista, _ in candidatos_resposta(f):
+            assert pista not in {"Título da música.", "Nome do artista."}
+            assert "Primeira palavra" not in pista and "Última palavra" not in pista
+            assert normalizar(resposta) not in normalizar(pista)
+
+
+def test_sem_respostas_parciais_do_artista_nem_palavras_fracas():
+    respostas = {normalizar(r) for r, _, _ in candidatos_resposta(_faixa("The Way I Am", "The Black Mamba"))}
+    assert "THE" not in respostas and "AM" not in respostas
+    respostas = {normalizar(r) for r, _, _ in candidatos_resposta(_faixa("Te Amo", "Ana Moura"))}
+    assert "ANA" not in respostas
+
+
+def test_album_entra_nas_pistas_quando_difere_do_titulo():
+    pistas = [p for _, p, _ in candidatos_resposta(_faixa("Desfado", "Ana Moura", "Desfado"))]
+    assert not any("álbum" in p for p in pistas)
+    pistas = [p for _, p, _ in candidatos_resposta(_faixa("Fado Loucura", "Ana Moura", "Desfado"))]
+    assert any("“Desfado”" in p for p in pistas)
+
+
+def test_limpar_titulo_tira_versoes():
+    assert _limpar("Te Amo (Versão Ana Moura)") == "Te Amo"
+    assert _limpar("Canção (Acústico)") == "Canção"
+    assert _limpar("Song (ft. Alguém)") == "Song"
+
+
+def test_escolha_evita_respostas_contidas_e_varia_tipos():
+    usados, tipos = {"ANAMOURA"}, {}
+    r = escolher_entrada(_faixa("Ana", "Zé", id_="9"), "s", usados, tipos)
+    assert r is None or normalizar(r[0]) != "ANA"
+    usados, tipos = set(), {}
+    faixas = [_faixa(f"Tema Numero{i}", f"Artista{i}", decada="2010", id_=str(i)) for i in range(8)]
+    for f in faixas:
+        escolher_entrada(f, "semente", usados, tipos)
+    assert len([t for t, n in tipos.items() if n]) >= 2
+    assert max(tipos.values()) - min(tipos.values()) <= 1
