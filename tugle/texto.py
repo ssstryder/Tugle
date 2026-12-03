@@ -28,6 +28,20 @@ TRADUCAO_GENEROS = {
     "african music": "Música africana",
     "brazilian music": "Música brasileira",
     "singer & songwriter": "Singer-songwriter",
+    "latin musik": "Música latina",
+    "musique latine": "Música latina",
+    "latin music": "Música latina",
+    "música latina": "Música latina",
+    "música africana": "Música africana",
+    "música brasileira": "Música brasileira",
+    "alternative": "Alternativa",
+    "klassik": "Clássica",
+    "classical": "Clássica",
+    "filme/videospiele": "Filmes/Jogos",
+    "films/games": "Filmes/Jogos",
+    "kinder": "Infantil",
+    "kids": "Infantil",
+    "reggaeton": "Reggaeton",
 }
 
 

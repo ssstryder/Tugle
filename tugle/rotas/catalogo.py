@@ -8,6 +8,7 @@ from sqlalchemy import select
 from tugle import deezer
 from tugle.artistas import ARTISTAS, ARTISTAS_INTERNACIONAIS
 from tugle.config import DEEZER
+from tugle.texto import genero_traduzido
 from tugle.db import Faixa, Sessao
 from tugle.limites import exigir_chave_admin
 from tugle.texto import normalizar
@@ -22,7 +23,7 @@ async def catalogo_resumo() -> dict:
     por_genero: dict[str, int] = {}
     por_artista: dict[str, int] = {}
     for f in todas:
-        chave = f.genero or "sem género"
+        chave = genero_traduzido(f.genero) or "sem género"
         por_genero[chave] = por_genero.get(chave, 0) + 1
         por_artista[f.artista] = por_artista.get(f.artista, 0) + 1
 
