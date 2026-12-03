@@ -196,3 +196,49 @@ def test_nome_e_limpo_no_jogador_e_na_conta(cliente):
     conta = _registar(cliente, nome="<b>Rui</b>")
     assert conta["nome"] == "bRui/b"
     assert cliente.get("/jogador/" + conta["codigo"]).json()["nome"] == "bRui/b"
+
+
+# --- contas: passwords longas, tokens com hash, expiração ---------------------
+import datetime as _dt
+
+from tugle.db import SessaoConta
+
+
+def test_password_demasiado_longa_da_400_e_nao_500(cliente):
+    r = cliente.post("/conta/registar", json={"email": "x@exemplo.pt", "password": "á" * 40, "nome": "X"})
+    assert r.status_code == 400
+    r = cliente.post("/conta/entrar", json={"email": "x@exemplo.pt", "password": "a" * 200})
+    assert r.status_code == 401
+
+
+def test_token_guardado_com_hash_e_sessao_expira(cliente):
+    token = _registar(cliente)["token"]
+
+    async def sessoes():
+        async with cliente.sessao() as s:
+            return list((await s.execute(__import__("sqlalchemy").select(SessaoConta))).scalars())
+    guardadas = asyncio.run(sessoes())
+    assert guardadas and all(g.token != token for g in guardadas)
+    assert cliente.get("/conta/eu", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+    async def envelhecer():
+        async with cliente.sessao() as s:
+            for g in (await s.execute(__import__("sqlalchemy").select(SessaoConta))).scalars():
+                g.criada_em = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=91)).isoformat()
+            await s.commit()
+    asyncio.run(envelhecer())
+    assert cliente.get("/conta/eu", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_sessao_antiga_sem_hash_continua_a_funcionar(cliente):
+    _registar(cliente, email="b@exemplo.pt")
+
+    async def criar_antiga():
+        async with cliente.sessao() as s:
+            s.add(SessaoConta(token="token-antigo-em-claro", email="b@exemplo.pt",
+                              criada_em=_dt.datetime.now(_dt.timezone.utc).isoformat()))
+            await s.commit()
+    asyncio.run(criar_antiga())
+    h = {"Authorization": "Bearer token-antigo-em-claro"}
+    assert cliente.get("/conta/eu", headers=h).status_code == 200
+    assert cliente.get("/conta/eu", headers=h).status_code == 200  # já convertida para hash

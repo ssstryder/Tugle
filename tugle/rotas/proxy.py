@@ -5,19 +5,20 @@ from __future__ import annotations
 import re
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from tugle import deezer
 from tugle.config import DEEZER
 from tugle.db import Faixa, Sessao
+from tugle.limites import exigir_chave_admin
 from tugle.deezer import obter_bytes_faixa, resolver_audio
 
 router = APIRouter()
 
 
 @router.get("/deezer/{caminho:path}")
-async def deezer_proxy(caminho: str, request: Request):
+async def deezer_proxy(caminho: str, request: Request, _: None = Depends(exigir_chave_admin)):
     """Usado pelo editor para pesquisar músicas a acrescentar ao catálogo."""
     if ".." in caminho:
         raise HTTPException(400, "Caminho inválido.")
@@ -26,7 +27,7 @@ async def deezer_proxy(caminho: str, request: Request):
 
 
 @router.get("/itunes")
-async def itunes_proxy(request: Request):
+async def itunes_proxy(request: Request, _: None = Depends(exigir_chave_admin)):
     params = {"media": "music", "entity": "song", "country": "PT", "limit": "24",
               **dict(request.query_params)}
     if not params.get("term"):

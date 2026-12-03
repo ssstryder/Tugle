@@ -303,40 +303,84 @@ function trocarIcone(simbolo){
     setTimeout(function(){ fundo.classList.remove("pop"); }, 220);
   }
 }
+/* Cada toque no disco abre uma "geração" nova; os handlers de um toque
+   antigo verificam a geração e não fazem nada se já houve outro toque ou
+   uma paragem entretanto (assim não se acumulam entre excertos). */
+var geracaoSom = 0, audioCarregado = null;
 function pararSom(){
+  geracaoSom++;
+  som.onloadedmetadata = null; som.onplaying = null; som.onerror = null;
   som.pause(); clearTimeout(temporizador); cancelAnimationFrame(animacao);
   var barra = el("#barra-tempo-i"); if (barra) barra.style.width = "0";
   var barraCol = document.querySelector(".barra-tempo"); if (barraCol) barraCol.classList.remove("ativa");
   var disco = el("#b-tocar");
-  if (disco) disco.classList.remove("girar");
+  if (disco){ disco.classList.remove("girar", "a-carregar"); disco.removeAttribute("aria-busy"); }
   trocarIcone("▶");
 }
-function falhaAudio(){
-  el("#pista-texto").innerHTML = "<span>Este excerto não abriu. Toca outra vez no disco para tentar de novo.</span>";
+function falhaAudio(motivo){
+  /* NotAllowedError: o browser (sobretudo o Safari do iPhone) não deixou
+     tocar sem um toque do utilizador — basta tocar outra vez. O resto é,
+     na prática, falha de rede ou do ficheiro. */
+  var msg = motivo === "bloqueado"
+    ? "Toca outra vez no disco para ouvir o excerto."
+    : "Este excerto não abriu. Toca outra vez no disco para tentar de novo.";
   pararSom();
+  el("#pista-texto").innerHTML = "<span>" + msg + "</span>";
+  audioCarregado = null;
 }
 function tocar(entrada){
   if (!entrada || !entrada.audio) return;
-  if (!som.paused){ pararSom(); return; }
-  var dur = entrada.dur || 8, inicio = entrada.inicio || 0;
-  som.src = entrada.audio; som.load();
+  var disco = el("#b-tocar");
+  /* segundo toque enquanto toca ou carrega = parar */
+  if (!som.paused || (disco && disco.classList.contains("a-carregar"))){ pararSom(); return; }
+  geracaoSom++; clearTimeout(temporizador); cancelAnimationFrame(animacao);
+  var g = geracaoSom, dur = entrada.dur || 8, inicio = entrada.inicio || 0;
+  function alvo(){ return Math.min(inicio, Math.max(0, (som.duration || 30) - 1)); }
+
+  if (disco){ disco.classList.add("a-carregar"); disco.setAttribute("aria-busy", "true"); }
+
+  som.onerror = function(){ if (g === geracaoSom) falhaAudio("rede"); };
   som.onloadedmetadata = function(){
-    try { som.currentTime = Math.min(inicio, Math.max(0,(som.duration||30)-1)); } catch(e){}
-    som.play().then(function(){
-      var disco = el("#b-tocar"), barraCol = document.querySelector(".barra-tempo");
-      if (disco) disco.classList.add("girar");
-      if (barraCol) barraCol.classList.add("ativa");
-      trocarIcone("❚❚");
-      var t0 = Date.now(), barra = el("#barra-tempo-i");
-      (function passo(){
-        var f = Math.min(1, (Date.now()-t0)/(dur*1000));
-        if (barra) barra.style.width = (f*100) + "%";
-        if (f < 1) animacao = requestAnimationFrame(passo);
-      })();
-    }).catch(falhaAudio);
-    temporizador = setTimeout(pararSom, dur*1000);
+    if (g !== geracaoSom) return;
+    /* o fragmento #t= já deve ter posto o tempo certo; se o browser o
+       ignorou, salta agora */
+    try { if (Math.abs(som.currentTime - alvo()) > 0.5) som.currentTime = alvo(); } catch(e){}
   };
-  som.onerror = falhaAudio;
+  /* o temporizador e a barra só arrancam quando o som sai mesmo — numa
+     rede lenta o excerto não fica cortado */
+  var arrancou = false;
+  som.onplaying = function(){
+    if (g !== geracaoSom || arrancou) return;
+    arrancou = true;
+    var barraCol = document.querySelector(".barra-tempo");
+    if (disco){ disco.classList.remove("a-carregar"); disco.removeAttribute("aria-busy"); disco.classList.add("girar"); }
+    if (barraCol) barraCol.classList.add("ativa");
+    trocarIcone("❚❚");
+    var t0 = Date.now(), barra = el("#barra-tempo-i");
+    (function passo(){
+      if (g !== geracaoSom) return;
+      var f = Math.min(1, (Date.now()-t0)/(dur*1000));
+      if (barra) barra.style.width = (f*100) + "%";
+      if (f < 1) animacao = requestAnimationFrame(passo);
+    })();
+    temporizador = setTimeout(function(){ if (g === geracaoSom) pararSom(); }, dur*1000);
+  };
+
+  if (audioCarregado === entrada.audio && som.readyState >= 1){
+    try { som.currentTime = alvo(); } catch(e){}
+  } else {
+    audioCarregado = entrada.audio;
+    som.src = entrada.audio + "#t=" + inicio;
+  }
+  /* play() tem de ser chamado aqui, ainda dentro do toque — o iOS recusa
+     se for chamado mais tarde (ex.: dentro de loadedmetadata) */
+  var promessa;
+  try { promessa = som.play(); } catch(e){ falhaAudio("rede"); return; }
+  if (promessa && promessa.catch) promessa.catch(function(err){
+    if (g !== geracaoSom) return;               /* já parado ou outro toque */
+    if (err && err.name === "AbortError") return;
+    falhaAudio(err && err.name === "NotAllowedError" ? "bloqueado" : "rede");
+  });
 }
 
 /* ============ carregar e desenhar ============ */
@@ -537,6 +581,10 @@ function atualizar(){
   el("#pista-etiqueta").textContent = w
     ? (w.num + " " + (w.dir==="across" ? "horizontal" : "vertical") + " · " + tam(w) + " letras")
     : "Escolhe uma casa";
+  /* para leitores de ecrã: o campo invisível diz onde se está a escrever */
+  el("#fantasma").setAttribute("aria-label", w
+    ? (w.num + " " + (w.dir==="across" ? "horizontal" : "vertical") + ", " + tam(w) + " letras")
+    : "Grelha: escolhe uma casa");
 
   if (travada && ent){
     var pistaEl = el("#pista-texto"); pistaEl.textContent = "";
@@ -696,7 +744,9 @@ document.addEventListener("keydown", function(ev){
   else if (t==="ArrowLeft"){ dir="across"; sel=mover(0,-1); atualizar(); ev.preventDefault(); }
   else if (t==="ArrowDown"){ dir="down"; sel=mover(1,0); atualizar(); ev.preventDefault(); }
   else if (t==="ArrowUp"){ dir="down"; sel=mover(-1,0); atualizar(); ev.preventDefault(); }
-  else if (t==="Tab"){ saltarPista(ev.shiftKey?-1:1); ev.preventDefault(); }
+  /* Tab só salta de pista com o foco na grelha; noutros sítios deixa o
+     teclado sair normalmente */
+  else if (t==="Tab"){ if (ev.target.id !== "fantasma") return; saltarPista(ev.shiftKey?-1:1); ev.preventDefault(); }
 });
 el("#fantasma").addEventListener("input", function(ev){
   var n = normalizar(ev.target.value); ev.target.value = "";

@@ -130,21 +130,49 @@ function desenharFases(){
 }
 
 /* ------------------------------------------------------------------ áudio */
+/* Cada toque abre uma "geração" nova: os handlers de um toque antigo não
+   fazem nada se entretanto houve outro toque ou uma paragem. */
+var geracaoLeitor = 0;
+function pararLeitor(){
+  geracaoLeitor++;
+  clearTimeout(paragem);
+  var leitor = el("#leitor");
+  leitor.onplaying = null; leitor.onerror = null;
+  leitor.pause();
+  el("#b-tocar").classList.remove("a-tocar");
+}
 function tocar(){
   if (!atual) return;
   var leitor = el("#leitor");
-  clearTimeout(paragem);
+  pararLeitor();
+  var g = geracaoLeitor;
   var seg = fases[Math.min(faseIndice, fases.length - 1)];
   el("#b-tocar").classList.add("a-tocar");
+  function falhou(bloqueado){
+    if (g !== geracaoLeitor) return;
+    pararLeitor();
+    mostrarDica(bloqueado
+      ? "Toca outra vez no disco para ouvir."
+      : "Esta música não abriu. Toca outra vez no disco para tentar de novo.");
+  }
+  /* o tempo da fase só começa a contar quando o som sai mesmo — numa rede
+     lenta os 0,1 s não se gastam à espera do ficheiro */
+  leitor.onplaying = function(){
+    if (g !== geracaoLeitor) return;
+    leitor.onplaying = null;
+    clearTimeout(paragem);
+    paragem = setTimeout(function(){ if (g === geracaoLeitor) pararLeitor(); }, seg * 1000);
+  };
+  leitor.onerror = function(){ falhou(false); };
   try {
     leitor.currentTime = 0;
+    /* play() chamado já, dentro do toque (o iOS recusa mais tarde) */
     var p = leitor.play();
-    if (p && p.catch) p.catch(function(){});
-  } catch(e){}
-  paragem = setTimeout(function(){
-    leitor.pause();
-    el("#b-tocar").classList.remove("a-tocar");
-  }, seg * 1000);
+    if (p && p.catch) p.catch(function(err){
+      if (err && err.name === "AbortError") return;
+      falhou(err && err.name === "NotAllowedError");
+    });
+  } catch(e){ falhou(false); }
 }
 el("#b-tocar").onclick = tocar;
 
@@ -305,9 +333,7 @@ el("#b-desistir").onclick = function(){ if (!terminado) terminar(false); };
 /* -------------------------------------------------------------------- fim */
 async function terminar(acertou){
   terminado = true;
-  clearTimeout(paragem);
-  el("#leitor").pause();
-  el("#b-tocar").classList.remove("a-tocar");
+  pararLeitor();
   placar.jogadas = (placar.jogadas || 0) + 1;
   if (acertou){
     placar.acertos = (placar.acertos || 0) + 1;
