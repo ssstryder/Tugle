@@ -18,8 +18,9 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
 
+<link rel="stylesheet" href="/static/css/vinil.css">
 <link rel="stylesheet" href="/static/css/guesser.css">
 
 <script>
@@ -38,7 +39,7 @@
       <path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>
     </svg>
   </button>
-  <a class="marca" href="/">Tug<i>le</i></a>
+  <a class="marca wordmark" href="/">Tugle</a>
   <nav>
     <a href="/jogar">Palavras cruzadas</a>
     <button id="b-tema">Tema</button>
@@ -84,28 +85,44 @@
 </aside>
 
 <div class="pagina">
-  <div class="fita">Modo livre</div>
-  <h1>Gue<i>sser</i></h1>
-  <p class="subtitulo">Ouve o excerto e escreve o título. A cada erro ou passe, ouves um bocadinho mais.</p>
+ <div class="coluna-capa">
+  <section class="capa">
+    <div class="fita">Modo livre</div>
+    <h1>Guesser</h1>
+    <p class="subtitulo">Ouve o excerto e escreve o título. A cada erro ou passe, ouves um bocadinho mais.</p>
+  </section>
 
   <div class="placar">
     <div><strong id="p-acertos">0</strong>acertadas</div>
     <div><strong id="p-jogadas">0</strong>jogadas</div>
     <div><strong id="p-sequencia">0</strong>seguidas</div>
   </div>
+ </div>
 
+ <div class="mesa">
   <div id="carregando" class="aviso">A preparar a primeira música…</div>
 
   <div id="jogo" class="escondido">
-    <div class="barra-fases" id="barra-fases"></div>
-    <div class="marcador"><span id="marcador-texto">0,5s</span></div>
-
+   <div class="gira">
     <div class="palco">
       <button class="tocar" id="b-tocar" aria-label="Tocar excerto">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <span class="disco-sulcos" aria-hidden="true"><span class="disco-rotulo"></span></span>
+        <span class="disco-brilho" aria-hidden="true"></span>
+        <svg class="disco-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="braco" viewBox="0 0 100 150" aria-hidden="true">
+          <circle cx="78" cy="20" r="15" fill="#d9cbb0"/>
+          <circle cx="78" cy="20" r="7" fill="#7a6a58"/>
+          <path d="M78 22 L74 104 Q73 118 60 126" fill="none" stroke="#efe3cb" stroke-width="5.5" stroke-linecap="round"/>
+          <rect x="46" y="120" width="20" height="13" rx="3" transform="rotate(32 56 126)" fill="#F6E7C6"/>
+          <rect x="86" y="6" width="12" height="20" rx="3" fill="#b9aa90"/>
+        </svg>
       </button>
       <div class="tempo-grande" id="tempo-grande">0,5s</div>
     </div>
+
+    <div class="barra-fases" id="barra-fases"></div>
+    <div class="marcador"><span id="marcador-texto">0,5s</span></div>
+   </div>
 
     <div class="procura">
       <div class="campo">
@@ -132,6 +149,7 @@
     <div class="resultado" id="resultado"></div>
     <button class="btn largo" id="b-outra">Outra música</button>
   </div>
+ </div>
 </div>
 
 <footer>

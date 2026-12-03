@@ -1,0 +1,88 @@
+/* =========================================================
+   Tugle — direção "Vinil": tokens e base partilhados por
+   todas as páginas. Cada página carrega isto antes do seu CSS.
+   Tema: claro por omissão; html[data-tema="escuro"] para o escuro
+   (é o atributo que o script de tema de cada página já define).
+   ========================================================= */
+:root{
+  /* cores de "objeto" (capas, discos, gira-discos): fixas nos dois temas */
+  --tomate:#C9381E;
+  --tomate-escuro:#9E2814;
+  --mostarda:#E5A419;
+  --mostarda-claro:#F4C85A;
+  --verde:#0F4A42;
+  --verde-fundo:#0B3A34;
+  --creme:#F6E7C6;
+  --vinil:#1B1411;
+  --tile:#FFF7E4;
+  --tile-ink:#2A1B12;
+  --tile-solved:#CFE2C3;
+  --tile-solved-ink:#0D4038;
+
+  --font-display:"Bagel Fat One", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-body:"Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+
+  --r-sm:8px; --r-md:14px; --r-lg:22px;
+  --grain-opacity:.22;
+  --grain-blend:multiply;
+
+  /* claro: papel creme */
+  --bg:#F2E1BA;
+  --bg-2:#EAD29F;
+  --surface:#FBF0D6;
+  --ink:#2A1B12;
+  --ink-soft:#5C4636;
+  --line:#2A1B12;
+  --accent:#B23019;        /* tomate sobre creme: 4.9:1 em --bg, 5.8:1 com texto --accent-ink */
+  --accent-ink:#FFF4DE;
+  --hl:#F2C14E;            /* palavra ativa */
+  --shadow:#2A1B12;
+  --focus:#9E2814;          /* tomate escuro: visível sobre creme */
+}
+/* escuro: a loja de discos depois de fechar */
+html[data-tema="escuro"]{
+  --bg:#1D1511;
+  --bg-2:#271D17;
+  --surface:#2C2119;
+  --ink:#F6E7C6;
+  --ink-soft:#CDB894;      /* 9.6:1 sobre bg */
+  --line:#F6E7C6;
+  --accent:#F0603F;        /* 5.6:1 sobre bg */
+  --accent-ink:#1D1511;
+  --hl:#F4C85A;            /* mais claro que a casa selecionada (mostarda) */
+  --shadow:#000000;
+  --focus:#E5A419;
+  --grain-opacity:.06;
+  --grain-blend:normal;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--font-body); font-size:16px; line-height:1.5;
+  font-variation-settings:"wdth" 100;
+  -webkit-font-smoothing:antialiased;
+  -webkit-tap-highlight-color:transparent;
+  transition:background-color .3s, color .3s;
+  min-height:100vh;
+}
+body::after{ /* grão de papel impresso */
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:100;
+  opacity:var(--grain-opacity); mix-blend-mode:var(--grain-blend);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .4 0 0 0 0 .3 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.wordmark{
+  font-family:var(--font-display); font-weight:400; letter-spacing:-.01em; line-height:.9;
+  color:var(--creme);
+  text-shadow:.045em .045em 0 var(--mostarda), .09em .09em 0 var(--tomate);
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}

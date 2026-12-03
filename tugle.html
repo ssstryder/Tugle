@@ -18,8 +18,9 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
 
+<link rel="stylesheet" href="/static/css/vinil.css">
 <link rel="stylesheet" href="/static/css/tugle.css">
 
 <script>
@@ -33,14 +34,14 @@
 </script>
 
 <div class="ecra-reload" id="ecra-reload">
-  <div class="disco-reload"></div>
-  <div class="logo-reload">Tug<i>le</i></div>
+  <div class="disco-reload" aria-hidden="true"></div>
+  <div class="logo-reload wordmark">Tugle</div>
   <div class="texto-reload">A PREPARAR O PUZZLE…</div>
 </div>
 
 <div class="app">
   <header class="topo">
-    <a href="/" class="topo-logo">Tug<i>le</i></a>
+    <a href="/" class="topo-logo wordmark">Tugle</a>
     <span class="topo-dia" id="fita-dia">dia</span>
     <button class="topo-tema" id="b-tema" aria-label="Alternar entre modo claro e escuro" title="Modo claro/escuro">
       <svg id="icone-tema-sol" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -65,10 +66,10 @@
           <button id="b-check-letra">Letra</button>
           <button id="b-check-palavra">Palavra</button>
           <button id="b-check-puzzle">Puzzle</button>
-          <div id="check-contagem" style="padding:8px 10px 4px;font-size:11px;color:rgba(var(--tinta-rgb),.62);border-top:1px solid var(--linha);margin-top:2px"></div>
+          <div id="check-contagem"></div>
         </div>
       </div>
-      <div class="check-dropdown">
+      <div class="check-dropdown dropdown-modos">
         <button class="aba" id="b-tab-modos" aria-haspopup="true" aria-expanded="false">Modos</button>
         <div class="check-menu modos-menu" id="menu-modos">
           <p class="ajuda-modos">
@@ -96,7 +97,7 @@
     <div class="barra">
       <button class="btn primario" id="b-hoje">Puzzle de hoje</button>
       <select id="sel-puzzle" class="cresce esconde"></select>
-      <button class="btn cresce" id="b-abrir-arquivo-barra">Arquivo<span id="badge-arquivo" style="display:none;margin-left:6px;background:var(--acento);color:#fff;border-radius:99px;font:700 10.5px/1 var(--sans);padding:3px 6px"></span></button>
+      <button class="btn cresce" id="b-abrir-arquivo-barra">Arquivo<span id="badge-arquivo" class="badge-arquivo" style="display:none"></span></button>
       <button class="btn suave" id="b-limpar">Limpar</button>
       <button class="btn suave" id="b-partilhar">Copiar link</button>
     </div>
@@ -109,13 +110,26 @@
 
         <div class="tocador">
           <div class="disco-coluna">
-            <div class="disco" id="b-tocar" role="button" tabindex="0" aria-label="Tocar excerto">
-              <span class="disco-pulso"></span>
-              <span class="disco-pulso atraso"></span>
-              <span class="disco-anel"></span>
-              <span class="disco-centro" id="disco-centro">
-                <i class="disco-icone-fundo"><i class="disco-icone" id="disco-icone">▶</i></i>
-              </span>
+            <div class="tocador-marca" aria-hidden="true">
+              <span class="tocador-nome">Tugle</span>
+              <span class="tocador-rpm"><span class="on">33</span><span>45</span></span>
+            </div>
+            <div class="prato">
+              <div class="disco" id="b-tocar" role="button" tabindex="0" aria-label="Tocar excerto">
+                <span class="disco-pulso"></span>
+                <span class="disco-pulso atraso"></span>
+                <span class="disco-anel"></span>
+                <span class="disco-centro" id="disco-centro">
+                  <i class="disco-icone-fundo"><i class="disco-icone" id="disco-icone">▶</i></i>
+                </span>
+              </div>
+              <svg class="braco" viewBox="0 0 100 150" aria-hidden="true" focusable="false">
+                <circle cx="78" cy="20" r="15" fill="#d9cbb0"></circle>
+                <circle cx="78" cy="20" r="7" fill="#7a6a58"></circle>
+                <path d="M78 22 L74 104 Q73 118 60 126" fill="none" stroke="#efe3cb" stroke-width="5.5" stroke-linecap="round"></path>
+                <rect x="46" y="120" width="20" height="13" rx="3" transform="rotate(32 56 126)" fill="#F6E7C6"></rect>
+                <rect x="86" y="6" width="12" height="20" rx="3" fill="#b9aa90"></rect>
+              </svg>
             </div>
             <div class="barra-tempo"><i id="barra-tempo-i"></i></div>
             <div class="volume">
@@ -136,8 +150,14 @@
       </div>
 
       <div class="pistas">
-        <div><h3>Horizontais</h3><ol id="lista-h"></ol></div>
-        <div><h3>Verticais</h3><ol id="lista-v"></ol></div>
+        <div>
+          <h3><span class="seta" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" focusable="false"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>Horizontais</h3>
+          <ol id="lista-h"></ol>
+        </div>
+        <div>
+          <h3><span class="seta" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" focusable="false"><path d="M12 4v15m-6-6 6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>Verticais</h3>
+          <ol id="lista-v"></ol>
+        </div>
       </div>
     </div>
   </section>
@@ -159,7 +179,7 @@
     <div class="seccao" style="padding-top:0">
       <h2>Contacto</h2>
       <p class="ajuda">Encontraste um erro, falta uma música, tens uma sugestão ou só queres dizer olá?</p>
-      <p class="ajuda"><a href="https://www.instagram.com/tiagodlcantante" target="_blank" rel="noopener" style="color:var(--acento)">@tiagodlcantante</a> no Insta.</p>
+      <p class="ajuda"><a href="https://www.instagram.com/tiagodlcantante" target="_blank" rel="noopener" class="ligacao">@tiagodlcantante</a> no Insta.</p>
     </div>
   </section>
 
@@ -175,7 +195,7 @@
 <div class="cortina" id="cortina-estatisticas"></div>
 <div class="boas-vindas" id="estatisticas" style="width:380px">
   <h2>As tuas estatísticas</h2>
-  <div id="conteudo-estatisticas" style="font-size:14px;line-height:1.7;color:rgba(var(--tinta-rgb),.75);margin-bottom:18px"></div>
+  <div id="conteudo-estatisticas"></div>
 
   <button class="btn primario" id="b-fechar-estatisticas">Fechar</button>
 </div>
@@ -185,23 +205,22 @@
   <h2 id="titulo-conta">Entrar</h2>
   <div id="conteudo-conta"></div>
 
-  <div style="border-top:1px solid var(--linha);padding-top:16px;margin-top:18px;margin-bottom:16px">
-    <div style="font:600 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:rgba(var(--tinta-rgb),.62);margin-bottom:10px">Os teus amigos</div>
-    <p class="ajuda" style="margin:0 0 10px">O teu código — partilha-o para amigos te adicionarem.</p>
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:16px">
-      <code id="codigo-jogador" style="flex:1;background:rgba(var(--tinta-rgb),.06);padding:9px 10px;border-radius:3px;font:600 15px/1 var(--mono);letter-spacing:.06em;text-align:center">------</code>
-      <button class="btn suave" id="b-copiar-codigo" style="width:auto;white-space:nowrap">Copiar</button>
+  <div class="conta-amigos">
+    <div class="conta-rotulo">Os teus amigos</div>
+    <p class="ajuda">O teu código — partilha-o para amigos te adicionarem.</p>
+    <div class="conta-linha">
+      <code id="codigo-jogador">------</code>
+      <button class="btn suave" id="b-copiar-codigo">Copiar</button>
     </div>
 
-    <p class="ajuda" style="margin:0 0 8px">Adicionar um amigo pelo código dele:</p>
-    <div style="display:flex;gap:8px;margin-bottom:6px">
-      <input id="input-codigo-amigo" placeholder="CÓDIGO" maxlength="12"
-        style="flex:1;padding:9px 10px;border:1px solid var(--linha-forte);border-radius:3px;background:var(--osso);color:var(--carvao);font:600 13px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase">
-      <button class="btn suave" id="b-adicionar-amigo" style="width:auto;white-space:nowrap">Adicionar</button>
+    <p class="ajuda">Adicionar um amigo pelo código dele:</p>
+    <div class="conta-linha">
+      <input id="input-codigo-amigo" placeholder="CÓDIGO" maxlength="12">
+      <button class="btn suave" id="b-adicionar-amigo">Adicionar</button>
     </div>
-    <div id="aviso-amigo" style="font-size:12.5px;margin-bottom:4px"></div>
+    <div id="aviso-amigo"></div>
 
-    <div id="lista-amigos" style="margin-top:12px"></div>
+    <div id="lista-amigos"></div>
   </div>
 
   <button class="btn suave" id="b-fechar-conta">Fechar</button>
@@ -212,7 +231,7 @@
   <h2>Como se joga</h2>
   <ol>
     <li>Clica numa casa da grelha para escolher uma entrada.</li>
-    <li>Toca no disco à esquerda para ouvires o excerto.</li>
+    <li>Toca no disco para ouvires o excerto.</li>
     <li>Escreve o que reconheces — cada palavra confirma-se sozinha assim que a preenches.</li>
   </ol>
   <button class="btn primario" id="b-fechar-boas-vindas">Percebido</button>
@@ -221,12 +240,12 @@
 <div class="cortina" id="cortina-confirmar-limpar"></div>
 <div class="boas-vindas" id="confirmar-limpar">
   <h2>Apagar tudo?</h2>
-  <p style="font-size:14px;line-height:1.6;color:rgba(var(--tinta-rgb),.7);margin:0 0 20px">
+  <p class="modal-texto">
     Isto recomeça este puzzle do zero — perdes tudo o que já preencheste, incluindo o que já estava certo.
   </p>
-  <div style="display:flex;gap:8px">
-    <button class="btn suave" id="b-cancelar-limpar" style="flex:1">Cancelar</button>
-    <button class="btn primario" id="b-confirmar-limpar" style="flex:1">Apagar tudo</button>
+  <div class="modal-botoes">
+    <button class="btn suave" id="b-cancelar-limpar">Cancelar</button>
+    <button class="btn primario" id="b-confirmar-limpar">Apagar tudo</button>
   </div>
 </div>
 
@@ -238,7 +257,7 @@
   </div>
   <p class="ajuda">Escolhe um dia para jogar o puzzle correspondente.</p>
   <div id="estado-arquivo"></div>
-  <ol id="lista-arquivo" style="list-style:none;margin:0;padding:0"></ol>
+  <ol id="lista-arquivo"></ol>
 </aside>
 
 <input class="fantasma" id="fantasma" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
