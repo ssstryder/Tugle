@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from tugle.config import RAIZ
 
@@ -22,21 +26,60 @@ FICHEIRO_ROBOTS = PASTA / "robots.txt"
 FICHEIRO_SITEMAP = PASTA / "sitemap.xml"
 FICHEIRO_ADS = PASTA / "ads.txt"
 
+# ---------------------------------------------------------------- versões dos estáticos
+# Cada link para /static/... no HTML leva "?v=<hash do ficheiro>". Quando um
+# CSS ou JS muda num deploy, o link muda e o browser vai buscar o novo, em vez
+# de juntar o HTML novo com o JS antigo que tinha em cache.
+_REF_ESTATICO = re.compile(r'((?:href|src)=")(/static/[^"?#]+\.(?:css|js))(")')
+_CACHE_HASH: dict[Path, tuple[float, str]] = {}
+_CACHE_HTML: dict[Path, tuple[tuple, str]] = {}
+
+
+def _hash_ficheiro(caminho: Path) -> str:
+    try:
+        mtime = caminho.stat().st_mtime
+    except OSError:
+        return "0"
+    guardado = _CACHE_HASH.get(caminho)
+    if guardado and guardado[0] == mtime:
+        return guardado[1]
+    resumo = hashlib.sha256(caminho.read_bytes()).hexdigest()[:10]
+    _CACHE_HASH[caminho] = (mtime, resumo)
+    return resumo
+
+
+def html_com_versoes(ficheiro: Path) -> str:
+    html = ficheiro.read_text(encoding="utf-8")
+    refs = [m.group(2) for m in _REF_ESTATICO.finditer(html)]
+    chave = (ficheiro.stat().st_mtime,) + tuple(_hash_ficheiro(PASTA / r.lstrip("/")) for r in refs)
+    guardado = _CACHE_HTML.get(ficheiro)
+    if guardado and guardado[0] == chave:
+        return guardado[1]
+    novo = _REF_ESTATICO.sub(
+        lambda m: f"{m.group(1)}{m.group(2)}?v={_hash_ficheiro(PASTA / m.group(2).lstrip('/'))}{m.group(3)}",
+        html,
+    )
+    _CACHE_HTML[ficheiro] = (chave, novo)
+    return novo
+
+
+def resposta_pagina(ficheiro: Path):
+    if not ficheiro.exists():
+        return {"aviso": f"coloca o {ficheiro.name} na mesma pasta do backend.py"}
+    # o HTML é sempre revalidado; os estáticos podem ficar em cache à vontade
+    return HTMLResponse(html_com_versoes(ficheiro), headers={"Cache-Control": "no-cache"})
+
 
 @router.get("/", include_in_schema=False)
 async def pagina_inicial():
     """A página de entrada, com o botão Começar."""
-    if FICHEIRO_INICIO.exists():
-        return FileResponse(FICHEIRO_INICIO, media_type="text/html")
-    return {"aviso": "coloca o inicio.html na mesma pasta do backend.py"}
+    return resposta_pagina(FICHEIRO_INICIO)
 
 
 @router.get("/jogar", include_in_schema=False)
 async def pagina_jogo():
     """O jogo em si — quem visita esta morada não configura nada."""
-    if FICHEIRO_FRONTEND.exists():
-        return FileResponse(FICHEIRO_FRONTEND, media_type="text/html")
-    return {"aviso": "coloca o tugle.html na mesma pasta do backend.py"}
+    return resposta_pagina(FICHEIRO_FRONTEND)
 
 
 @router.get("/jogar/modo/{origem}/{decada}", include_in_schema=False)
@@ -44,9 +87,7 @@ async def pagina_jogo_modo(origem: str, decada: str):
     """Link próprio de cada modo (ex.: /jogar/modo/nacional/1990) — serve
     a mesma página do jogo; é o próprio JavaScript que lê o caminho e
     carrega o modo certo."""
-    if FICHEIRO_FRONTEND.exists():
-        return FileResponse(FICHEIRO_FRONTEND, media_type="text/html")
-    return {"aviso": "coloca o tugle.html na mesma pasta do backend.py"}
+    return resposta_pagina(FICHEIRO_FRONTEND)
 
 
 @router.get("/adivinha", include_in_schema=False)
@@ -60,18 +101,14 @@ async def pagina_adivinha_antiga():
 async def pagina_guesser():
     """Modo de jogo livre: adivinhar a música por um excerto que começa
     minúsculo e vai crescendo a cada erro."""
-    if FICHEIRO_GUESSER.exists():
-        return FileResponse(FICHEIRO_GUESSER, media_type="text/html")
-    return {"aviso": "coloca o guesser.html na mesma pasta do backend.py"}
+    return resposta_pagina(FICHEIRO_GUESSER)
 
 
 @router.get("/stream", include_in_schema=False)
 async def pagina_stream():
     """Versão para jogar em direto na Twitch: uma palavra de cada vez,
     com deteção de acertos no chat."""
-    if FICHEIRO_STREAM.exists():
-        return FileResponse(FICHEIRO_STREAM, media_type="text/html")
-    return {"aviso": "coloca o stream.html na mesma pasta do backend.py"}
+    return resposta_pagina(FICHEIRO_STREAM)
 
 
 @router.get("/favicon.svg", include_in_schema=False)
