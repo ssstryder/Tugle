@@ -13,3 +13,10 @@ tugle.db-journal
 # Editor
 .vscode/
 .idea/
+
+# Segredos e ficheiros locais (nunca para o Git)
+.env
+.env.*
+*.db-wal
+*.db-shm
+.claude/settings.local.json
