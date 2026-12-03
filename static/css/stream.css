@@ -368,3 +368,17 @@ html[data-tema="escuro"] .modal-confirmar{box-shadow:0 20px 50px rgba(0,0,0,.6)}
   .controlos .btn{flex:1 1 auto}
   .placar h2{font-size:28px}
 }
+
+/* letras da resposta que vão aparecendo durante a ronda */
+.letras-pista{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
+.letras-pista:empty{display:none}
+.letras-pista .letra{display:inline-flex;align-items:center;justify-content:center;
+  width:clamp(30px,3.2vw,44px);height:clamp(38px,4vw,54px);border-radius:var(--r-sm);
+  background:var(--tile);color:var(--tile-ink);box-shadow:0 3px 0 var(--shadow);
+  font:400 clamp(20px,2.4vw,32px)/1 var(--font-display)}
+.letras-pista .letra.vista{background:var(--mostarda);animation:letra-aparece .35s ease-out}
+.letras-pista .espaco{width:clamp(12px,1.4vw,20px)}
+.letras-pista .sinal{align-self:flex-end;font:400 clamp(20px,2.4vw,32px)/1 var(--font-display);color:var(--ink)}
+@keyframes letra-aparece{from{transform:translateY(-8px) scale(.8)}to{transform:none}}
+.contagem-proxima{margin-top:10px;font-weight:800;font-size:clamp(16px,1.6vw,20px);color:var(--ink-soft);
+  font-variant-numeric:tabular-nums}
