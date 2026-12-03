@@ -269,3 +269,17 @@ def test_generos_em_alemao_e_ingles_sao_traduzidos():
     from tugle.texto import genero_traduzido
     vistos = ["Afrikanische Musik", "Alternativa", "Alternative", "Brasilianische Musik", "Latin Musik", "Música Latina"]
     assert sorted({genero_traduzido(g) for g in vistos}) == ["Alternativa", "Música africana", "Música brasileira", "Música latina"]
+
+
+def test_duas_palavras_nunca_comecam_na_mesma_casa():
+    import random as _r
+    from tugle.grelha import gerar_grelha
+    palavras = ["CALEMA", "DAMA", "ORNATOSVIOLETA", "SLOWJ", "MARIZA", "AGIR", "TOY", "GNR",
+                "NENNY", "BISPO", "IVANDRO", "DILLAZ", "PIRUKA", "VALETE", "KARETUS", "MIZZY"]
+    for semente in range(40):
+        lote = palavras[:]
+        _r.Random(semente).shuffle(lote)
+        g = gerar_grelha([{"id": str(i), "resposta": p} for i, p in enumerate(lote)])
+        inicios = [(c["r"], c["c"]) for c in g["colocadas"]]
+        assert len(inicios) == len(set(inicios))
+        assert len({c["num"] for c in g["colocadas"]}) == len(g["colocadas"])
