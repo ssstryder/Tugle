@@ -38,6 +38,15 @@ fastapi dev backend.py
 
 Abre `http://localhost:8000`. Na primeira vez demora um pouco mais — o servidor vai à Deezer construir o catálogo inicial antes de responder.
 
+## Testes
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests
+```
+
+Cobrem as funções puras do `backend.py` (grelha, normalização, Páscoa, limitador de pedidos) — não precisam de rede nem de base de dados.
+
 ## Publicar
 
 O GitHub Pages não serve para isto (não corre Python). Este repositório liga-se à [Render](https://render.com):
