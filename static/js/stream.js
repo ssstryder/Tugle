@@ -13,6 +13,99 @@ if (!CLIENT_ID || CLIENT_ID.indexOf("COLOCA_AQUI") === 0){
 
 /* ============ puzzle de hoje ============ */
 var entradas = [], indiceAtual = -1, respondida = false;
+
+/* ============ pistas que vão aparecendo + rondas automáticas ============
+   Durante a ronda, letras da resposta vão sendo reveladas aos poucos
+   (_ N _ M _ _ R _). Acertar antes de aparecerem letras vale mais pontos.
+   Em modo automático a música toca sozinha, a resposta é revelada no fim
+   do tempo e a palavra seguinte começa sem cliques. */
+var PONTOS_MAX = 3;
+var PAUSA_ENTRE_RONDAS = 6;        // segundos a mostrar a resposta antes da seguinte
+var INTERVALO_SEM_LIMITE = 8;      // sem temporizador: uma letra nova a cada 8 s
+var reveladas = {}, ordemRevelar = [], maxRevelar = 0;
+var revelarIds = [], proximaId = null, proximaContagemId = null;
+
+function rondasAutomaticas(){ return el("#stream-rondas").value === "auto"; }
+
+function posicoesDeLetras(resposta){
+  var pos = [];
+  for (var i = 0; i < resposta.length; i++) if (normalizar(resposta[i])) pos.push(i);
+  return pos;
+}
+function pontosAgora(){
+  var n = Object.keys(reveladas).length;
+  if (n === 0) return PONTOS_MAX;
+  if (n <= Math.ceil(maxRevelar / 2)) return PONTOS_MAX - 1;
+  return 1;
+}
+function desenharLetras(mostrarTudo){
+  var e = entradaAtual(), caixa = el("#letras-pista");
+  if (!e){ caixa.innerHTML = ""; return; }
+  caixa.innerHTML = "";
+  for (var i = 0; i < e.resposta.length; i++){
+    var ch = e.resposta[i];
+    if (ch === " "){ caixa.appendChild(criar("span", "espaco")); continue; }
+    if (!normalizar(ch)){ caixa.appendChild(criar("span", "sinal", ch)); continue; }
+    var visivel = mostrarTudo || reveladas[i];
+    caixa.appendChild(criar("span", "letra" + (visivel ? " vista" : ""), visivel ? ch.toUpperCase() : ""));
+  }
+  var letras = normalizar(e.resposta).length;
+  el("#meta-pista").textContent = mostrarTudo
+    ? letras + " letras"
+    : letras + " letras · vale " + pontosAgora() + " ponto" + (pontosAgora() === 1 ? "" : "s");
+}
+function revelarLetra(){
+  if (respondida || !ordemRevelar.length || Object.keys(reveladas).length >= maxRevelar) return;
+  reveladas[ordemRevelar.shift()] = true;
+  desenharLetras(false);
+  tocarBip(660, 90);
+}
+function pararPistas(){
+  revelarIds.forEach(clearTimeout); revelarIds = [];
+}
+function prepararPistas(){
+  pararPistas();
+  var e = entradaAtual();
+  reveladas = {};
+  var pos = posicoesDeLetras(e.resposta);
+  // revela no máximo 60% das letras: a última parte fica sempre para o chat
+  maxRevelar = pos.length <= 2 ? 0 : Math.floor(pos.length * 0.6);
+  ordemRevelar = pos.slice();
+  for (var i = ordemRevelar.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = ordemRevelar[i]; ordemRevelar[i] = ordemRevelar[j]; ordemRevelar[j] = t;
+  }
+  var segundos = parseInt(el("#stream-temporizador").value, 10) || 0;
+  for (var k = 0; k < maxRevelar; k++){
+    // com temporizador: espalhadas entre 30% e 90% do tempo; sem: uma a cada 8 s
+    var quando = segundos
+      ? segundos * (0.3 + 0.6 * (maxRevelar === 1 ? 0.5 : k / (maxRevelar - 1)))
+      : INTERVALO_SEM_LIMITE * (k + 1);
+    revelarIds.push(setTimeout(revelarLetra, quando * 1000));
+  }
+  desenharLetras(false);
+}
+function cancelarProxima(){
+  clearTimeout(proximaId); clearInterval(proximaContagemId);
+  proximaId = proximaContagemId = null;
+  var c = el("#contagem-proxima"); if (c) c.remove();
+}
+function fimDeRonda(){
+  pararPistas();
+  desenharLetras(true);
+  if (!rondasAutomaticas()) return;
+  var ultima = indiceAtual >= entradas.length - 1;
+  if (ultima) return;
+  var restam = PAUSA_ENTRE_RONDAS;
+  var aviso = criar("div", "contagem-proxima", "Próxima em " + restam + "…");
+  aviso.id = "contagem-proxima";
+  el("#zona-resposta").appendChild(aviso);
+  proximaContagemId = setInterval(function(){
+    restam--;
+    if (restam > 0) aviso.textContent = "Próxima em " + restam + "…";
+  }, 1000);
+  proximaId = setTimeout(proximaPalavra, PAUSA_ENTRE_RONDAS * 1000);
+}
 var placar = {};
 
 var modoStream = { origem: "todos", decada: "todas" };
@@ -134,6 +227,8 @@ el("#b-comecar-jogo").onclick = function(){
 el("#b-reconfigurar").onclick = function(){
   pararTemporizador();
   pararSom();
+  pararPistas();
+  cancelarProxima();
   el("#zona-jogo").style.display = "none";
   el("#b-reconfigurar").style.display = "none";
   el("#etiqueta-dia").textContent = "";
@@ -167,6 +262,8 @@ function arrancarTemporizador(){
 }
 
 function proximaPalavra(){
+  cancelarProxima();
+  pararPistas();
   indiceAtual++;
   respondida = false;
   el("#zona-resposta").innerHTML = "";
@@ -180,13 +277,18 @@ function proximaPalavra(){
     el("#progresso").textContent = "Puzzle de hoje esgotado — recarrega a página para outra ronda.";
     el("#pista").textContent = "Já passámos por todas as palavras de hoje.";
     el("#meta-pista").textContent = "";
+    el("#letras-pista").innerHTML = "";
     return;
   }
   var e = entradaAtual();
   el("#progresso").textContent = "Palavra " + (indiceAtual+1) + " de " + entradas.length;
   el("#pista").textContent = e.pista;
-  el("#meta-pista").textContent = normalizar(e.resposta).length + " letras";
+  prepararPistas();
   arrancarTemporizador();
+  if (rondasAutomaticas()){
+    setTimeout(function(){ if (entradaAtual() === e && !respondida) tocarExcerto(); }, 700);
+    enviarMensagemChat("🎵 Palavra " + (indiceAtual+1) + "/" + entradas.length + ": " + e.pista + " (" + normalizar(e.resposta).length + " letras)");
+  }
 }
 
 function pararSom(){
@@ -196,11 +298,10 @@ function pararSom(){
   el("#disco-icone").textContent = "▶";
 }
 
-el("#disco").onclick = function(){
+function tocarExcerto(){
   var e = entradaAtual();
   if (!e) return;
   var som = el("#som");
-  if (!som.paused){ pararSom(); return; }
   som.src = e.audio;
   som.onloadedmetadata = function(){
     som.currentTime = e.inicio || 6;
@@ -210,6 +311,11 @@ el("#disco").onclick = function(){
     setTimeout(function(){ if (!som.paused) pararSom(); }, (e.dur || 8) * 1000);
   };
   som.load();
+}
+el("#disco").onclick = function(){
+  if (!entradaAtual()) return;
+  if (!el("#som").paused){ pararSom(); return; }
+  tocarExcerto();
 };
 el("#som").onended = pararSom;
 
@@ -230,16 +336,19 @@ function acertou(utilizador){
   respondida = true;
   pararTemporizador();
   var e = entradaAtual();
+  var ganhos = pontosAgora();
   pararSom();
-  placar[utilizador] = (placar[utilizador] || 0) + 1;
+  placar[utilizador] = (placar[utilizador] || 0) + ganhos;
   desenharPlacar();
-  el("#zona-resposta").innerHTML =
-    '<div class="resposta-revelada certa">\ud83c\udf89 ' + utilizador + ' acertou \u2014 ' + e.resposta + '</div>';
+  var caixa = criar("div", "resposta-revelada certa", "\ud83c\udf89 " + utilizador + " acertou \u2014 " + e.resposta + " (+" + ganhos + ")");
+  el("#zona-resposta").innerHTML = "";
+  el("#zona-resposta").appendChild(caixa);
   el("#b-saltar").disabled = true;
   el("#b-revelar").disabled = true;
   el("#b-proxima").style.display = "inline-block";
 
-  enviarMensagemChat("\ud83c\udf89 " + utilizador + " acertou! A resposta era: " + e.resposta);
+  enviarMensagemChat("\ud83c\udf89 " + utilizador + " acertou (+" + ganhos + ")! A resposta era: " + e.resposta);
+  fimDeRonda();
 }
 
 el("#b-saltar").onclick = function(){
@@ -251,6 +360,7 @@ el("#b-saltar").onclick = function(){
   el("#b-saltar").disabled = true;
   el("#b-revelar").disabled = true;
   el("#b-proxima").style.display = "inline-block";
+  fimDeRonda();
 };
 el("#b-revelar").onclick = function(){
   if (respondida || indiceAtual >= entradas.length) return;
@@ -263,6 +373,7 @@ el("#b-revelar").onclick = function(){
   el("#b-revelar").disabled = true;
   el("#b-proxima").style.display = "inline-block";
   enviarMensagemChat("A resposta era: " + e.resposta + ". Próxima!");
+  fimDeRonda();
 };
 el("#b-proxima").onclick = proximaPalavra;
 
