@@ -137,6 +137,21 @@ function gerarGrelha(entradas){
 var puzzles = [], atual = null;
 var celulas = {}, resposta = {}, sel = null, dir = "across";
 var resolvido = {};   // entradaId -> true
+var infos = {};       // entradaId -> { palavra, titulo, artista, capa } (só depois de acertar)
+var pendentes = {};   // entradaId -> true enquanto o servidor confirma a palavra
+/* Os puzzles do servidor não trazem as respostas: cada palavra é
+   confirmada em /puzzle/{id}/verificar. Os puzzles locais (editor, links
+   #p=) continuam a trazer a palavra na grelha e verificam-se aqui. */
+function modoServidor(){ return !!(atual && atual.verificacao === "servidor"); }
+function tam(w){ return w.palavra ? w.palavra.length : (w.len || 0); }
+function urlPuzzle(sufixo){ return baseURL() + "/puzzle/" + encodeURIComponent(atual.id) + sufixo; }
+async function pedirAoServidor(sufixo, corpo){
+  var r = await fetch(urlPuzzle(sufixo), {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo)
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
 window.tugleDebug = function(){
   return { resolvido: Object.assign({}, resolvido), resposta: Object.assign({}, resposta),
     totalEntradas: atual ? atual.grelha.colocadas.length : 0 };
@@ -152,7 +167,7 @@ async function guardarProgresso(){
   if (!atual) return;
   try {
     await loja.set(chaveProgresso(atual.id), JSON.stringify({
-      resposta: resposta, resolvido: resolvido,
+      resposta: resposta, resolvido: resolvido, infos: infos,
       ajudaUsada: ajudaUsada, ajudaPorPalavra: ajudaPorPalavra, checksUsados: checksUsados,
       atualizado_em: new Date().toISOString()
     }));
@@ -175,7 +190,7 @@ function sincronizarProgressoConta(){
         method: "PUT",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
         body: JSON.stringify({
-          conteudo: { resposta: resposta, resolvido: resolvido, ajudaUsada: ajudaUsada, ajudaPorPalavra: ajudaPorPalavra, checksUsados: checksUsados },
+          conteudo: { resposta: resposta, resolvido: resolvido, infos: infos, ajudaUsada: ajudaUsada, ajudaPorPalavra: ajudaPorPalavra, checksUsados: checksUsados },
           concluido: concluido,
           sem_ajuda: concluido ? !ajudaUsada : null,
         }),
@@ -297,7 +312,7 @@ function pararSom(){
   trocarIcone("▶");
 }
 function falhaAudio(){
-  el("#pista-texto").innerHTML = "<span>Este excerto não abriu. Tenta outra vez, ou vai ao editor procurar a faixa de novo.</span>";
+  el("#pista-texto").innerHTML = "<span>Este excerto não abriu. Toca outra vez no disco para tentar de novo.</span>";
   pararSom();
 }
 function tocar(entrada){
@@ -328,13 +343,13 @@ function tocar(entrada){
 async function carregar(p){
   pararSom();
   atual = p; celulas = {}; resposta = {}; sel = null; dir = "across";
-  resolvido = {}; erroTemporario = {}; ajudaUsada = false; ajudaPorPalavra = {}; checksUsados = 0;
+  resolvido = {}; infos = {}; pendentes = {}; erroTemporario = {}; ajudaUsada = false; ajudaPorPalavra = {}; checksUsados = 0;
   el("#caixa-vitoria").innerHTML = "";
   if (!p || !p.grelha){ el("#grelha").innerHTML = ""; return; }
   p.grelha.colocadas.forEach(function(w){
-    for (var i=0;i<w.palavra.length;i++){
+    for (var i=0;i<tam(w);i++){
       var r=w.r+(w.dir==="down"?i:0), c=w.c+(w.dir==="across"?i:0), k=r+","+c;
-      if (!celulas[k]) celulas[k] = { letra:w.palavra[i], num:null, across:null, down:null };
+      if (!celulas[k]) celulas[k] = { letra: w.palavra ? w.palavra[i] : null, num:null, across:null, down:null };
       celulas[k][w.dir] = w;
     }
     celulas[w.r+","+w.c].num = w.num;
@@ -347,9 +362,15 @@ async function carregar(p){
     ajudaUsada = !!guardado.ajudaUsada;
     ajudaPorPalavra = guardado.ajudaPorPalavra || {};
     checksUsados = guardado.checksUsados || 0;
+    if (modoServidor()){
+      var guardadas = guardado.infos || {};
+      Object.keys(guardadas).forEach(function(id){ if (colocadaDe(id)) aplicarInfo(id, guardadas[id]); });
+    }
   }
+  if (modoServidor()) limparChavesAntigas();
 
   desenhar(); listarPistas();
+  if (modoServidor()) reverificarGuardadas();
   var pr = p.grelha.colocadas[0];
   if (pr){ sel = { r:pr.r, c:pr.c }; dir = pr.dir; atualizar(); }
 }
@@ -358,6 +379,50 @@ function entradaDe(w){
   for (var i=0;i<atual.entradas.length;i++) if (atual.entradas[i].id === w.entradaId) return atual.entradas[i];
   return null;
 }
+function colocadaDe(entradaId){
+  if (!atual || !atual.grelha) return null;
+  for (var i=0;i<atual.grelha.colocadas.length;i++) if (atual.grelha.colocadas[i].entradaId === entradaId) return atual.grelha.colocadas[i];
+  return null;
+}
+/* Depois de o servidor confirmar (ou revelar) uma palavra: as letras
+   passam a ser conhecidas, e a música aparece na pista e no disco. */
+function aplicarInfo(entradaId, info){
+  var w = colocadaDe(entradaId);
+  if (!w || !info || typeof info.palavra !== "string" || info.palavra.length !== tam(w)) return;
+  infos[entradaId] = { palavra: info.palavra, titulo: info.titulo || "", artista: info.artista || "", capa: info.capa || "" };
+  celulasDe(w).forEach(function(p, i){ celulas[p.r+","+p.c].letra = info.palavra[i]; });
+  var ent = entradaDe(w);
+  if (ent){ ent.titulo = infos[entradaId].titulo; ent.artista = infos[entradaId].artista; ent.capa = infos[entradaId].capa; }
+}
+/* Progresso guardado por uma versão antiga (ids das faixas da Deezer) ou
+   noutro dispositivo: tira o que já não corresponde a nenhuma palavra. */
+function limparChavesAntigas(){
+  [resolvido, ajudaPorPalavra].forEach(function(mapa){
+    Object.keys(mapa).forEach(function(id){ if (!colocadaDe(id)) delete mapa[id]; });
+  });
+  Object.keys(resolvido).forEach(function(id){ if (!infos[id]) delete resolvido[id]; });
+}
+/* Palavras já cheias ao abrir (progresso antigo, ou vindo da conta sem a
+   música): confirma-as todas num só pedido. */
+async function reverificarGuardadas(){
+  var pedidos = atual.grelha.colocadas.filter(function(w){
+    if (infos[w.entradaId]) return false;
+    return celulasDe(w).every(function(p){ return resposta[p.r+","+p.c]; });
+  }).map(function(w){ return { entrada: w.entradaId, palavra: letrasEscritas(w) }; });
+  if (!pedidos.length) return;
+  var idPuzzle = atual.id;
+  try {
+    var res = (await pedirAoServidor("/verificar", { pedidos: pedidos })).resultados || {};
+    if (!atual || atual.id !== idPuzzle) return;
+    Object.keys(res).forEach(function(id){
+      if (res[id].certa){ aplicarInfo(id, res[id]); resolvido[id] = true; }
+    });
+    atualizar();
+  } catch(e){}
+}
+function letrasEscritas(w){
+  return celulasDe(w).map(function(p){ return resposta[p.r+","+p.c] || ""; }).join("");
+}
 function palavraAtual(){
   if (!sel) return null;
   var cel = celulas[sel.r+","+sel.c];
@@ -365,7 +430,7 @@ function palavraAtual(){
 }
 function celulasDe(w){
   var out=[];
-  for (var i=0;i<w.palavra.length;i++) out.push({ r:w.r+(w.dir==="down"?i:0), c:w.c+(w.dir==="across"?i:0) });
+  for (var i=0;i<tam(w);i++) out.push({ r:w.r+(w.dir==="down"?i:0), c:w.c+(w.dir==="across"?i:0) });
   return out;
 }
 function ajustarTamanhoCelula(){
@@ -470,10 +535,14 @@ function atualizar(){
   var ent = entradaDe(w), travada = palavraTravada(w);
 
   el("#pista-etiqueta").textContent = w
-    ? (w.num + " " + (w.dir==="across" ? "horizontal" : "vertical") + " · " + w.palavra.length + " letras")
+    ? (w.num + " " + (w.dir==="across" ? "horizontal" : "vertical") + " · " + tam(w) + " letras")
     : "Escolhe uma casa";
 
-  if (travada && ent) el("#pista-texto").innerHTML = "<b>"+ent.titulo+"</b> — "+(ent.artista||"");
+  if (travada && ent){
+    var pistaEl = el("#pista-texto"); pistaEl.textContent = "";
+    pistaEl.appendChild(criar("b", null, ent.titulo || ""));
+    pistaEl.appendChild(document.createTextNode(" — " + (ent.artista || "")));
+  }
   else if (ent && ent.pista) el("#pista-texto").textContent = ent.pista;
   else if (ent && ent.audio) el("#pista-texto").innerHTML = "<span>Sem pista escrita — ouve o excerto.</span>";
   else el("#pista-texto").innerHTML = "<span>Sem pista nesta entrada.</span>";
@@ -482,7 +551,7 @@ function atualizar(){
   discoEl.classList.toggle("inativo", !(ent && ent.audio));
   discoEl.setAttribute("aria-disabled", !(ent && ent.audio));
   if (travada && ent && ent.capa){
-    centroEl.style.backgroundImage = "url('" + ent.capa + "')";
+    centroEl.style.backgroundImage = "url(" + JSON.stringify(String(ent.capa)) + ")";
     discoEl.classList.add("tem-capa");
   } else {
     centroEl.style.backgroundImage = "";
@@ -504,7 +573,7 @@ function listarPistas(){
         var ent = entradaDe(w), li = criar("li");
         li.dataset.w = d + w.num; li.dataset.entrada = w.entradaId;
         li.appendChild(criar("b",null,w.num));
-        li.appendChild(criar("span",null,(ent && ent.pista) ? ent.pista : (w.palavra.length+" letras")));
+        li.appendChild(criar("span",null,(ent && ent.pista) ? ent.pista : (tam(w)+" letras")));
         li.onclick = function(){ sel={r:w.r,c:w.c}; dir=d; atualizar(); el("#fantasma").focus({preventScroll:true}); };
         ol.appendChild(li);
       });
@@ -523,35 +592,60 @@ function verificarSeCompleta(w){
   var cs = celulasDe(w);
   var cheia = cs.every(function(p){ return resposta[p.r+","+p.c] !== undefined; });
   if (!cheia) return;
-  var certa = cs.every(function(p){ var k=p.r+","+p.c; return resposta[k]===celulas[k].letra; });
-  if (certa){
-    resolvido[w.entradaId] = true;
-    atualizar();
-    explodirParticulas(el("#b-tocar"));
-    var discoAcerto = el("#b-tocar");
-    if (discoAcerto){
-      discoAcerto.classList.remove("acertou"); void discoAcerto.offsetWidth;
-      discoAcerto.classList.add("acertou");
-      setTimeout(function(){ discoAcerto.classList.remove("acertou"); }, 600);
-    }
-  } else {
+  if (modoServidor()){
+    if (pendentes[w.entradaId]) return;
+    pendentes[w.entradaId] = true;
+    var idPuzzle = atual.id;
+    pedirAoServidor("/verificar", { pedidos: [{ entrada: w.entradaId, palavra: letrasEscritas(w) }] })
+      .then(function(dados){
+        delete pendentes[w.entradaId];
+        if (!atual || atual.id !== idPuzzle) return;
+        var r = (dados.resultados || {})[w.entradaId];
+        if (!r) return;
+        if (r.certa){ aplicarInfo(w.entradaId, r); acertouPalavra(w); }
+        else errouPalavra(w, r.erradas || []);
+      })
+      .catch(function(){
+        delete pendentes[w.entradaId];
+        mostrarAvisoCheck("Sem ligação ao servidor para confirmar a palavra. Tenta outra vez.");
+      });
+    return;
+  }
+  var erradas = [];
+  cs.forEach(function(p, i){ var k=p.r+","+p.c; if (resposta[k]!==celulas[k].letra) erradas.push(i); });
+  if (!erradas.length) acertouPalavra(w);
+  else errouPalavra(w, erradas);
+}
+function acertouPalavra(w){
+  resolvido[w.entradaId] = true;
+  atualizar();
+  explodirParticulas(el("#b-tocar"));
+  var discoAcerto = el("#b-tocar");
+  if (discoAcerto){
+    discoAcerto.classList.remove("acertou"); void discoAcerto.offsetWidth;
+    discoAcerto.classList.add("acertou");
+    setTimeout(function(){ discoAcerto.classList.remove("acertou"); }, 600);
+  }
+}
+function errouPalavra(w, erradas){
+  var cs = celulasDe(w);
+  erradas.forEach(function(i){
+    var p = cs[i]; if (!p) return;
+    var k = p.r+","+p.c;
+    if (!casaTravada(k)) erroTemporario[k] = true;
+  });
+  atualizar();
+  setTimeout(function(){
     cs.forEach(function(p){
       var k = p.r+","+p.c;
-      if (resposta[k] !== celulas[k].letra) erroTemporario[k] = true;
+      if (erroTemporario[k]){
+        delete erroTemporario[k];
+        if (!casaTravada(k)) delete resposta[k];
+      }
     });
+    sel = { r: cs[0].r, c: cs[0].c };
     atualizar();
-    setTimeout(function(){
-      cs.forEach(function(p){
-        var k = p.r+","+p.c;
-        if (erroTemporario[k]){
-          delete erroTemporario[k];
-          if (!casaTravada(k)) delete resposta[k];
-        }
-      });
-      sel = { r: cs[0].r, c: cs[0].c };
-      atualizar();
-    }, 650);
-  }
+  }, 650);
 }
 function escrever(l){
   if (!sel) return;
@@ -630,14 +724,15 @@ function fecharConfirmarLimpar(){
 el("#b-cancelar-limpar").onclick = fecharConfirmarLimpar;
 el("#cortina-confirmar-limpar").onclick = fecharConfirmarLimpar;
 el("#b-confirmar-limpar").onclick = function(){
-  resposta = {}; resolvido = {}; erroTemporario = {}; ajudaUsada = false; ajudaPorPalavra = {}; checksUsados = 0;
+  resposta = {}; resolvido = {}; infos = {}; erroTemporario = {}; ajudaUsada = false; ajudaPorPalavra = {}; checksUsados = 0;
   atualizar();
   fecharConfirmarLimpar();
 };
 
 /* ============ check: três níveis de ajuda ============ */
 function mostrarAvisoCheck(msg){
-  el("#pista-texto").innerHTML = "<span>"+msg+"</span>";
+  var pistaEl = el("#pista-texto"); pistaEl.textContent = "";
+  pistaEl.appendChild(criar("span", null, msg));
   irPara("jogar");
 }
 function checksEsgotados(){
@@ -653,6 +748,18 @@ function revelarLetra(){
   if (!w){ mostrarAvisoCheck("Escolhe uma casa da grelha primeiro."); return; }
   if (palavraTravada(w)){ mostrarAvisoCheck("Essa palavra já está resolvida."); return; }
   var cs = celulasDe(w);
+  if (modoServidor()){
+    pedirAoServidor("/revelar", { entrada: w.entradaId, tipo: "letra", letras: cs.map(function(p){ return resposta[p.r+","+p.c] || ""; }) })
+      .then(function(r){
+        if (r.completa){ mostrarAvisoCheck("Já tens essa palavra toda certa."); return; }
+        var p = cs[r.indice]; if (!p || !r.letra) return;
+        resposta[p.r+","+p.c] = r.letra;
+        ajudaUsada = true; ajudaPorPalavra[w.entradaId] = true; checksUsados++;
+        verificarSeCompleta(w); atualizar(); irPara("jogar");
+      })
+      .catch(function(){ mostrarAvisoCheck("Sem ligação ao servidor. Tenta outra vez."); });
+    return;
+  }
   var faltam = cs.filter(function(p){ var k=p.r+","+p.c; return resposta[k] !== celulas[k].letra; });
   if (!faltam.length){ mostrarAvisoCheck("Já tens essa palavra toda certa."); return; }
   var alvo = faltam[Math.floor(Math.random()*faltam.length)];
@@ -669,6 +776,13 @@ function revelarPalavra(){
   if (checksEsgotados()) return;
   var w = palavraAtual();
   if (!w){ mostrarAvisoCheck("Escolhe uma casa da grelha primeiro."); return; }
+  if (modoServidor()){
+    if (palavraTravada(w)){ mostrarAvisoCheck("Essa palavra já está resolvida."); return; }
+    revelarDoServidor([w]).then(function(){
+      ajudaUsada = true; checksUsados++; atualizar(); irPara("jogar");
+    }).catch(function(){ mostrarAvisoCheck("Sem ligação ao servidor. Tenta outra vez."); });
+    return;
+  }
   celulasDe(w).forEach(function(p){ resposta[p.r+","+p.c] = celulas[p.r+","+p.c].letra; });
   resolvido[w.entradaId] = true;
   ajudaUsada = true;
@@ -680,6 +794,13 @@ function revelarPalavra(){
 function revelarPuzzle(){
   if (checksEsgotados()) return;
   if (!atual || !atual.grelha){ mostrarAvisoCheck("Ainda não há puzzle carregado."); return; }
+  if (modoServidor()){
+    var porFazer = atual.grelha.colocadas.filter(function(w){ return !resolvido[w.entradaId]; });
+    revelarDoServidor(porFazer).then(function(){
+      ajudaUsada = true; checksUsados++; atualizar(); irPara("jogar");
+    }).catch(function(){ mostrarAvisoCheck("Sem ligação ao servidor. Tenta outra vez."); });
+    return;
+  }
   atual.grelha.colocadas.forEach(function(w){
     celulasDe(w).forEach(function(p){ resposta[p.r+","+p.c] = celulas[p.r+","+p.c].letra; });
     resolvido[w.entradaId] = true;
@@ -689,6 +810,19 @@ function revelarPuzzle(){
   checksUsados++;
   atualizar();
   irPara("jogar");
+}
+async function revelarDoServidor(palavras){
+  var idPuzzle = atual.id;
+  var respostas = await Promise.all(palavras.map(function(w){
+    return pedirAoServidor("/revelar", { entrada: w.entradaId, tipo: "palavra" });
+  }));
+  if (!atual || atual.id !== idPuzzle) return;
+  palavras.forEach(function(w, i){
+    aplicarInfo(w.entradaId, respostas[i]);
+    celulasDe(w).forEach(function(p){ resposta[p.r+","+p.c] = celulas[p.r+","+p.c].letra; });
+    resolvido[w.entradaId] = true;
+    ajudaPorPalavra[w.entradaId] = true;
+  });
 }
 function fecharMenuCheck(){
   el("#check-menu").classList.remove("aberto");
@@ -761,7 +895,7 @@ async function montarEcraDeVitoria(caixa){
     var linha = criar("div","recap-item");
     if (e.capa){ var img = criar("img"); img.src = e.capa; img.alt = ""; linha.appendChild(img); }
     var texto = criar("div","recap-texto");
-    texto.appendChild(criar("div","recap-titulo", e.titulo || e.resposta));
+    texto.appendChild(criar("div","recap-titulo", e.titulo || e.resposta || ""));
     texto.appendChild(criar("div","recap-artista", e.artista || ""));
     linha.appendChild(texto);
     lista.appendChild(linha);
@@ -1453,6 +1587,24 @@ async function atualizarBadgeArquivo(){
 }
 atualizarBadgeArquivo();
 
+/* Um puzzle vindo de um link #p= é texto de outra pessoa: só aceita a
+   forma esperada (strings e números), para não meter lixo no jogo. */
+function puzzleLocalValido(d){
+  function texto(x){ return x === undefined || x === null || typeof x === "string"; }
+  function num(x){ return typeof x === "number" && isFinite(x) && x >= 0 && x < 100; }
+  if (!d || typeof d !== "object" || !Array.isArray(d.entradas) || !d.grelha || !Array.isArray(d.grelha.colocadas)) return false;
+  if (!num(d.grelha.linhas) || !num(d.grelha.colunas) || d.entradas.length > 60) return false;
+  var okEntradas = d.entradas.every(function(e){
+    return e && typeof e === "object" && texto(e.id) && texto(e.resposta) && texto(e.pista) && texto(e.titulo)
+      && texto(e.artista) && texto(e.capa) && texto(e.audio);
+  });
+  var okGrelha = d.grelha.colocadas.every(function(w){
+    return w && typeof w.palavra === "string" && /^[A-Z]{1,20}$/.test(w.palavra) && num(w.r) && num(w.c)
+      && (w.dir === "across" || w.dir === "down") && typeof w.entradaId === "string";
+  });
+  return okEntradas && okGrelha && texto(d.nome);
+}
+
 /* ============ arranque ============ */
 (async function(){
   mostrarEsqueleto();
@@ -1490,7 +1642,10 @@ atualizarBadgeArquivo();
       if (rModo.ok){ puzzleDoLinkPartilhado = await rModo.json(); }
     } catch(e){}
   } else if (location.hash.indexOf("#p=")===0){
-    try { var d = JSON.parse(deBase64(location.hash.slice(3))); d.id = d.id||id(); puzzles.unshift(d); } catch(e){}
+    try {
+      var d = JSON.parse(deBase64(location.hash.slice(3)));
+      if (puzzleLocalValido(d)){ d.id = String(d.id || id()); delete d.verificacao; puzzles.unshift(d); }
+    } catch(e){}
   }
 
   var conseguiuHoje = await buscarPuzzleHoje(true);

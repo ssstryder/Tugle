@@ -13,3 +13,4 @@ tugle.db-journal
 # Editor
 .vscode/
 .idea/
+.claude/worktrees/

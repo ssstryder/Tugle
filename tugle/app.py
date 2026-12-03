@@ -18,7 +18,7 @@ from tugle import deezer
 from tugle.config import LISBOA, RAIZ
 from tugle.db import engine
 from tugle.migracoes import aplicar_migracoes
-from tugle.puzzle import gerar_e_guardar, obter_ou_criar
+from tugle.puzzle import obter_ou_criar
 from tugle.rotas import arquivo, catalogo, contas, guesser, jogadores, paginas, proxy, puzzles
 
 # ---------------------------------------------------------------- ciclo de vida + agendador
@@ -29,7 +29,7 @@ agendador = AsyncIOScheduler(timezone=LISBOA)
 async def tarefa_meia_noite() -> None:
     hoje = dt.datetime.now(LISBOA).date()
     try:
-        await gerar_e_guardar(hoje)
+        await obter_ou_criar(hoje)  # nunca substitui um puzzle que já exista
     except Exception as erro:
         print(f"[tugle] falhou a geração de {hoje}: {erro}")
 

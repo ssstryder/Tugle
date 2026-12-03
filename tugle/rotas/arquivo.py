@@ -11,7 +11,8 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from tugle.db import PuzzleGuardado, Sessao
-from tugle.puzzle import gerar_e_guardar, para_cliente, puzzle_desatualizado
+from tugle.config import LISBOA
+from tugle.puzzle import obter_ou_criar, para_cliente, puzzle_guardado
 
 router = APIRouter()
 
@@ -41,11 +42,11 @@ async def puzzle_por_data(data: str) -> dict:
         d = dt.date.fromisoformat(data)
     except ValueError:
         raise HTTPException(400, "Data inválida, usa AAAA-MM-DD.")
-    async with Sessao() as sessao:
-        guardado = await sessao.get(PuzzleGuardado, d.isoformat())
-    if not guardado:
+    if d == dt.datetime.now(LISBOA).date():
+        return para_cliente(await obter_ou_criar(d))
+    # dias passados nunca são regenerados: quem os jogou tem de continuar a
+    # ver exatamente o mesmo puzzle (e as músicas não voltam atrás no tempo)
+    conteudo = await puzzle_guardado(d.isoformat())
+    if not conteudo:
         raise HTTPException(404, "Ainda não há puzzle guardado para esse dia.")
-    conteudo = guardado.conteudo
-    if puzzle_desatualizado(conteudo):
-        conteudo = await gerar_e_guardar(d)
     return para_cliente(conteudo)
