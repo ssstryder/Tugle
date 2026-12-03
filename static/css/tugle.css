@@ -132,7 +132,7 @@ html[data-tema="escuro"] .btn.primario{box-shadow:0 4px 0 #8a2410}
   background:var(--accent);color:var(--accent-ink);font:800 12px/1 var(--font-body);text-align:center}
 
 select,input[type=text],input[type=number],input[type=url],input[type=search],input[type=email],input[type=password]{
-  font:500 15px/1.3 var(--font-body);color:var(--ink);background:var(--bg);
+  font:500 16px/1.3 var(--font-body);color:var(--ink);background:var(--bg); /* 16px+: o iOS não faz zoom ao focar */
   border:2px solid var(--ink-soft);border-radius:var(--r-sm);padding:9px 10px}
 
 /* ---------- disposição do jogo ---------- */
@@ -237,6 +237,8 @@ html[data-tema="escuro"] .disco{box-shadow:0 0 0 1.5px rgba(246,231,198,.14), 0 
 .disco.inativo{cursor:default}
 .disco.inativo .disco-icone-fundo{opacity:.4;box-shadow:none}
 .disco:focus-visible{outline:3px solid #FFF4DE;outline-offset:3px;border-radius:50%}
+/* a carregar o excerto (entre o toque e o som sair) */
+.disco.a-carregar .disco-icone-fundo{animation:pulsar-esqueleto 1s ease-in-out infinite}
 
 .barra-tempo{height:6px;border-radius:999px;background:rgba(0,0,0,.28);overflow:hidden}
 .barra-tempo i{display:block;width:0;height:100%;border-radius:999px;background:var(--mostarda-claro);font-style:normal}
@@ -429,11 +431,11 @@ html[data-tema="escuro"] .cortina{background:rgba(0,0,0,.6)}
 #codigo-jogador{flex:1;padding:10px;border-radius:var(--r-sm);background:var(--bg-2);color:var(--ink);
   font:700 16px/1 var(--mono);letter-spacing:.08em;text-align:center}
 #input-codigo-amigo{flex:1;min-width:0;padding:10px;border:2px solid var(--ink-soft);border-radius:var(--r-sm);
-  background:var(--bg);color:var(--ink);font:700 15px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+  background:var(--bg);color:var(--ink);font:700 16px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 #aviso-amigo{margin-bottom:4px;font-size:13px;line-height:1.4}
 #lista-amigos{margin-top:12px}
 /* campos que o js gera com estilo inline */
-#conteudo-conta input{border-width:2px !important;border-radius:var(--r-sm) !important;font-size:15px !important;padding:10px !important}
+#conteudo-conta input{border-width:2px !important;border-radius:var(--r-sm) !important;font-size:16px !important;padding:10px !important}
 #aviso-conta{font-size:13px !important;line-height:1.4}
 
 /* ---------- ecrã de carregamento: um disco a rodar ---------- */
