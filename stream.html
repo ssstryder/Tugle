@@ -22,8 +22,9 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
 
+<link rel="stylesheet" href="/static/css/vinil.css">
 <link rel="stylesheet" href="/static/css/stream.css">
 
 <script>
@@ -48,8 +49,8 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
 
 <div class="app">
   <header class="cabecalho">
-    <a href="/" class="logo" style="text-decoration:none;color:inherit">Tug<i>le</i> <span class="sub" style="margin-left:8px">stream</span></a>
-    <div style="display:flex;align-items:center;gap:10px">
+    <a href="/" class="logo"><span class="wordmark">Tugle</span> <span class="sub">stream</span></a>
+    <div class="cabecalho-dir">
       <div class="sub" id="etiqueta-dia"></div>
       <button class="b-reconfigurar" id="b-reconfigurar" style="display:none">Configurar novo jogo</button>
     </div>
@@ -60,6 +61,7 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
     leitura anónima (não consegue escrever no chat). Vê as instruções que o Claude te deu para criares a app na Twitch.
   </div>
 
+  <section class="painel-twitch">
   <div class="conta" id="zona-conta">
     <button class="btn roxo" id="b-login-twitch">Entrar com a Twitch</button>
     <span class="quem" id="quem-esta-ligado" style="display:none"></span>
@@ -72,6 +74,7 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
     <span class="estado-ligacao off" id="estado-ligacao">Desligado</span>
     <span class="canal-atual" id="canal-atual"></span>
   </div>
+  </section>
 
   <div class="tela-configuracao" id="tela-configuracao">
     <h2>Configurar o jogo</h2>
@@ -130,7 +133,7 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
 
     <div class="barra-config-inferior">
       <div class="campo-config">
-        <label>Músicas</label>
+        <label for="stream-quantidade">Músicas</label>
         <select id="stream-quantidade">
           <option value="15">15</option>
           <option value="20" selected>20</option>
@@ -139,7 +142,7 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
         </select>
       </div>
       <div class="campo-config">
-        <label>Temporizador</label>
+        <label for="stream-temporizador">Temporizador</label>
         <select id="stream-temporizador">
           <option value="0">Sem limite</option>
           <option value="15">15 segundos</option>
@@ -158,9 +161,22 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
 
   <div class="zona" id="zona-jogo" style="display:none">
     <div class="jogo">
-      <div class="progresso" id="linha-progresso"><span id="progresso">A carregar o puzzle de hoje…</span><span class="temporizador-visual" id="temporizador-visual"></span></div>
+      <section class="giradiscos" aria-label="Gira-discos">
+      <div class="giradiscos-topo" aria-hidden="true">
+        <span class="marca">Tugle</span>
+        <span class="velocidade"><span class="on">33</span><span>45</span></span>
+      </div>
+      <div class="prato">
       <div class="disco" id="disco">
         <div class="disco-centro"><span class="disco-icone" id="disco-icone">▶</span></div>
+      </div>
+      <svg class="braco" viewBox="0 0 100 150" aria-hidden="true">
+        <circle cx="78" cy="20" r="15" fill="#d9cbb0"/>
+        <circle cx="78" cy="20" r="7" fill="#7a6a58"/>
+        <path d="M78 22 L74 104 Q73 118 60 126" fill="none" stroke="#efe3cb" stroke-width="5.5" stroke-linecap="round"/>
+        <rect x="46" y="120" width="20" height="13" rx="3" transform="rotate(32 56 126)" fill="#F6E7C6"/>
+        <rect x="86" y="6" width="12" height="20" rx="3" fill="#b9aa90"/>
+      </svg>
       </div>
       <audio id="som" preload="none"></audio>
       <div class="volume">
@@ -171,6 +187,9 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
         </svg>
         <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
       </div>
+      </section>
+      <section class="cartao-pista">
+      <div class="progresso" id="linha-progresso"><span id="progresso">A carregar o puzzle de hoje…</span><span class="temporizador-visual" id="temporizador-visual"></span></div>
       <div class="pista" id="pista">—</div>
       <div class="meta-pista" id="meta-pista"></div>
       <div id="zona-resposta"></div>
@@ -179,6 +198,7 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
         <button class="btn" id="b-revelar">Revelar resposta</button>
         <button class="btn primario" id="b-proxima" style="display:none">Próxima palavra</button>
       </div>
+      </section>
     </div>
 
     <aside class="placar">
@@ -186,7 +206,7 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
       <div class="aviso">Quem acertar primeiro no chat ganha o ponto.</div>
       <ol id="lista-placar"></ol>
       <div class="vazio" id="placar-vazio">Ainda ninguém pontuou.</div>
-      <button class="btn suave" id="b-reiniciar-placar" style="margin-top:14px;width:100%">Reiniciar placar</button>
+      <button class="btn suave" id="b-reiniciar-placar">Reiniciar placar</button>
     </aside>
   </div>
 </div>

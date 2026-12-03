@@ -369,13 +369,53 @@ function celulasDe(w){
 }
 function ajustarTamanhoCelula(){
   var parede = document.querySelector(".parede");
-  var larguraDisp = Math.min(parede ? parede.clientWidth - 2 : 650, 700);
-  var alturaDisp = Math.min(window.innerHeight * 0.6, 560);
+  var estilo = parede ? getComputedStyle(parede) : null;
+  var folga = estilo ? (parseFloat(estilo.paddingLeft) || 0) + (parseFloat(estilo.paddingRight) || 0) : 0;
+  var larguraDisp = Math.min(parede ? parede.clientWidth - folga : 650, 900);
   var gap = 2;
   var porColuna = Math.floor((larguraDisp - gap * (atual.grelha.colunas - 1)) / atual.grelha.colunas);
-  var porLinha = Math.floor((alturaDisp - gap * (atual.grelha.linhas - 1)) / atual.grelha.linhas);
-  var tam = Math.max(16, Math.min(40, porColuna, porLinha));
+  var tam;
+  if (window.matchMedia("(max-width:640px)").matches){
+    // telemóvel: as casas não descem abaixo de 30px (números legíveis);
+    // se a grelha não couber, a parede desliza na horizontal
+    tam = Math.max(30, Math.min(40, porColuna));
+  } else {
+    // ecrã largo: o gira-discos fica ao lado, por isso a grelha pode usar
+    // quase toda a altura da janela; em tablet a página desliza na vertical
+    var aoLado = window.matchMedia("(min-width:980px)").matches;
+    var porLinha = aoLado
+      ? Math.floor((window.innerHeight - 190 - gap * (atual.grelha.linhas - 1)) / atual.grelha.linhas)
+      : 40;
+    tam = Math.max(24, Math.min(40, porColuna, porLinha));
+  }
   document.documentElement.style.setProperty("--cel", tam + "px");
+}
+/* Mantém a casa escolhida à vista: a parede desliza na horizontal quando a
+   grelha é mais larga do que o ecrã, e enquanto se escreve a página acompanha
+   na vertical (descontando o gira-discos colado ao topo e o teclado). */
+function manterCasaVisivel(){
+  if (!sel) return;
+  var parede = document.querySelector(".parede");
+  var casa = parede && parede.querySelector('.cel[data-k="' + sel.r + "," + sel.c + '"]');
+  if (!casa) return;
+  var rc = casa.getBoundingClientRect(), margem = rc.width + 4;
+  if (parede.scrollWidth > parede.clientWidth + 1){
+    var rp = parede.getBoundingClientRect();
+    var limEsq = rp.left + parede.clientLeft, limDir = limEsq + parede.clientWidth;
+    if (rc.left < limEsq + margem) parede.scrollLeft -= (limEsq + margem - rc.left);
+    else if (rc.right > limDir - margem) parede.scrollLeft += (rc.right - (limDir - margem));
+    rc = casa.getBoundingClientRect();
+  }
+  if (document.activeElement !== el("#fantasma")) return;
+  var vv = window.visualViewport;
+  var topo = vv ? vv.offsetTop : 0, fundo = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  var tocador = document.querySelector(".tocador");
+  if (tocador){
+    var rt = tocador.getBoundingClientRect();
+    if (rt.left < rc.right && rt.right > rc.left && rt.top <= topo + 1 && rt.bottom > topo) topo = rt.bottom;
+  }
+  if (rc.top < topo + 8) window.scrollBy(0, rc.top - topo - 8);
+  else if (rc.bottom > fundo - margem) window.scrollBy(0, rc.bottom - fundo + margem);
 }
 var redimensionamentoPendente = null;
 window.addEventListener("resize", function(){
@@ -424,6 +464,7 @@ function atualizar(){
     d.classList.toggle("travada", !!travadaAqui);
     d.querySelector(".letra").textContent = resposta[k] || "";
   });
+  manterCasaVisivel();
 
   var ent = entradaDe(w), travada = palavraTravada(w);
 
