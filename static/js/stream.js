@@ -5,6 +5,13 @@ function normalizar(t){
   return (t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 }
 function criar(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
+/* Escapa um valor para o pôr dentro de HTML. Os nomes vêm do chat da
+   Twitch (qualquer pessoa escreve lá) — nunca podem entrar crus no innerHTML. */
+function esc(v){
+  return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){
+    return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+  });
+}
 
 if (!CLIENT_ID || CLIENT_ID.indexOf("COLOCA_AQUI") === 0){
   el("#aviso-sem-client-id").style.display = "block";
@@ -213,7 +220,9 @@ el("#disco").onclick = function(){
 };
 el("#som").onended = pararSom;
 
-var volumeGuardado = parseFloat(localStorage.getItem("tugle_stream_volume"));
+// localStorage pode estar bloqueado (modo privado, cookies desligados)
+var volumeGuardado = NaN;
+try { volumeGuardado = parseFloat(localStorage.getItem("tugle_stream_volume")); } catch(e){}
 if (!isNaN(volumeGuardado)){
   el("#volume").value = volumeGuardado;
   el("#som").volume = volumeGuardado;
@@ -222,7 +231,7 @@ if (!isNaN(volumeGuardado)){
 }
 el("#volume").addEventListener("input", function(){
   el("#som").volume = this.value;
-  localStorage.setItem("tugle_stream_volume", this.value);
+  try { localStorage.setItem("tugle_stream_volume", this.value); } catch(e){}
 });
 
 function acertou(utilizador){
@@ -234,7 +243,7 @@ function acertou(utilizador){
   placar[utilizador] = (placar[utilizador] || 0) + 1;
   desenharPlacar();
   el("#zona-resposta").innerHTML =
-    '<div class="resposta-revelada certa">\ud83c\udf89 ' + utilizador + ' acertou \u2014 ' + e.resposta + '</div>';
+    '<div class="resposta-revelada certa">\ud83c\udf89 ' + esc(utilizador) + ' acertou \u2014 ' + esc(e.resposta) + '</div>';
   el("#b-saltar").disabled = true;
   el("#b-revelar").disabled = true;
   el("#b-proxima").style.display = "inline-block";
@@ -247,7 +256,7 @@ el("#b-saltar").onclick = function(){
   respondida = true;
   pararTemporizador();
   pararSom();
-  el("#zona-resposta").innerHTML = '<div class="resposta-revelada saltada">Saltada \u2014 ' + entradaAtual().resposta + '</div>';
+  el("#zona-resposta").innerHTML = '<div class="resposta-revelada saltada">Saltada \u2014 ' + esc(entradaAtual().resposta) + '</div>';
   el("#b-saltar").disabled = true;
   el("#b-revelar").disabled = true;
   el("#b-proxima").style.display = "inline-block";
@@ -258,7 +267,7 @@ el("#b-revelar").onclick = function(){
   pararTemporizador();
   var e = entradaAtual();
   pararSom();
-  el("#zona-resposta").innerHTML = '<div class="resposta-revelada saltada">Resposta: ' + e.resposta + '</div>';
+  el("#zona-resposta").innerHTML = '<div class="resposta-revelada saltada">Resposta: ' + esc(e.resposta) + '</div>';
   el("#b-saltar").disabled = true;
   el("#b-revelar").disabled = true;
   el("#b-proxima").style.display = "inline-block";
@@ -339,7 +348,7 @@ async function verificarLoginExistente(){
 function mostrarSessaoLigada(){
   el("#b-login-twitch").style.display = "none";
   el("#quem-esta-ligado").style.display = "inline";
-  el("#quem-esta-ligado").innerHTML = "Ligado como <b>" + utilizadorTwitch + "</b>";
+  el("#quem-esta-ligado").innerHTML = "Ligado como <b>" + esc(utilizadorTwitch) + "</b>";
   el("#b-logout").style.display = "inline-block";
   if (!el("#canal").value) el("#canal").value = utilizadorTwitch;
 }
@@ -388,8 +397,8 @@ function ligarTwitch(canal){
     el("#estado-ligacao").className = "estado-ligacao off";
   };
 
-  el("#canal-atual").innerHTML = "Canal: <b>#" + canal + "</b>" +
-    (tokenTwitch ? " · a escrever como " + utilizadorTwitch : " · só a ler (sem login)");
+  el("#canal-atual").innerHTML = "Canal: <b>#" + esc(canal) + "</b>" +
+    (tokenTwitch ? " · a escrever como " + esc(utilizadorTwitch) : " · só a ler (sem login)");
 }
 
 function enviarMensagemChat(texto){
