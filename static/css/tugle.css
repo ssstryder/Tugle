@@ -47,7 +47,13 @@ html[data-tema="escuro"] .topo-logo{color:var(--creme)}
   border:2px solid var(--line);border-radius:999px;padding:4px 12px;
   font:800 14px/1 var(--font-body);color:var(--ink);font-variant-numeric:tabular-nums}
 /* sequência (🔥 n), que o js mete logo a seguir à data */
-.topo-dia + span{order:2;display:inline-flex;align-items:center;min-height:36px;padding:0 4px}
+.fita-streak{order:2;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:4px 12px;
+  border-radius:999px;background:var(--mostarda);color:var(--vinil);
+  font:800 14px/1 var(--font-body);font-variant-numeric:tabular-nums;box-shadow:0 3px 0 var(--shadow)}
+/* sequência por manter: hoje ainda não jogou */
+.fita-streak.em-risco{background:transparent;color:var(--ink);border:2px dashed var(--accent);box-shadow:none;
+  animation:streak-pulsar 2.4s ease-in-out infinite}
+@keyframes streak-pulsar{50%{transform:scale(1.06)}}
 .topo-tema{order:3;appearance:none;flex:none;width:40px;height:40px;padding:0;border-radius:50%;
   border:2px solid var(--line);background:transparent;color:var(--ink);
   display:grid;place-items:center;transition:background-color .12s}
@@ -341,6 +347,13 @@ html[data-tema="escuro"] .vitoria{background:var(--verde-fundo);box-shadow:0 0 0
 .vitoria .btn:hover{background:#FFF4DE;color:var(--tomate-escuro)}
 .vitoria .btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
 .vitoria .btn:focus-visible{outline-color:var(--mostarda)}
+.vitoria-numeros{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.vitoria-num{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:84px;
+  padding:10px 14px;border-radius:999px;background:var(--mostarda);color:var(--vinil);box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.vitoria-num b{font:400 24px/1 var(--font-display)}
+.vitoria-num span{margin-top:4px;font-size:12px;font-weight:700;letter-spacing:.02em}
+.vitoria-acoes{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-top:18px}
+.vitoria-proximo{font-weight:700;font-size:15px;color:var(--creme);font-variant-numeric:tabular-nums}
 
 /* ---------- Sobre / Contacto ---------- */
 #vista-sobre,#vista-contacto{padding-top:16px}

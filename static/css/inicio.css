@@ -163,3 +163,12 @@ footer span{color:var(--ink-soft)}
   .btn{min-height:68px;padding-left:20px}
   .btn.vazio,.btn.contorno{padding:12px 10px;font-size:15px}
 }
+
+/* estado do dia: sequência e contagem para o próximo puzzle */
+.estado-dia{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:22px 0 0}
+.estado-dia[hidden]{display:none}
+.estado-streak{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border-radius:999px;
+  background:var(--mostarda);color:var(--vinil);font:400 18px/1 var(--font-display);box-shadow:0 3px 0 var(--shadow)}
+.estado-streak:empty{display:none}
+.estado-streak.em-risco{background:transparent;color:var(--ink);border:2px dashed var(--accent);box-shadow:none}
+.estado-texto{font-weight:700;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}

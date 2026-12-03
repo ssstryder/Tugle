@@ -235,6 +235,7 @@ async function puxarProgressoDaConta(){
     if (mudouConcluidos){
       await loja.set(CHAVE_CONCLUIDOS, JSON.stringify(concluidos));
       if (typeof atualizarBadgeArquivo === "function") atualizarBadgeArquivo();
+      if (typeof mostrarSequenciaNoTopo === "function") mostrarSequenciaNoTopo();
     }
   } catch(e){ /* falha silenciosa */ }
 }
@@ -731,15 +732,29 @@ function verificarVitoria(){
 }
 
 async function montarEcraDeVitoria(caixa){
-  var streak = await calcularStreak();
-  var linhaStreak = streak > 1 ? " · "+streak+" dias seguidos" : "";
+  // o ecrã monta-se antes de marcarConcluido gravar este puzzle: conta-o já
+  var concluidosAgora = await concluidosGuardados();
+  if (!(atual.id in concluidosAgora)) concluidosAgora[atual.id] = !ajudaUsada;
+  var streak = TugleComum.sequencia(concluidosAgora).atual;
+  var numero = TugleComum.numeroPuzzle(atual.id);
+  var ehHoje = atual.id === TugleComum.hojeLisboa();
+  var ajudas = contarAjudas();
   caixa.innerHTML =
     '<div class="vitoria">'+
       '<h2>Puzzle completo</h2>'+
-      '<p>'+(ajudaUsada ? "Com ajuda pelo caminho — o de amanhã corre sem." : "Todas as entradas resolvidas, sem ajuda nenhuma.")+linhaStreak+'</p>'+
+      '<p>'+(ajudas === 0 ? "Todas as entradas resolvidas, sem ajuda nenhuma." : "Com ajuda pelo caminho — o de amanhã corre sem.")+'</p>'+
+      '<div class="vitoria-numeros">'+
+        (numero ? '<div class="vitoria-num"><b>#'+numero+'</b><span>puzzle</span></div>' : '')+
+        '<div class="vitoria-num"><b>'+ajudas+'</b><span>ajuda'+(ajudas===1?'':'s')+'</span></div>'+
+        (streak > 0 ? '<div class="vitoria-num"><b>🔥 '+streak+'</b><span>dia'+(streak===1?'':'s')+' seguido'+(streak===1?'':'s')+'</span></div>' : '')+
+      '</div>'+
+      '<div class="vitoria-acoes">'+
+        '<button class="btn" id="b-partilhar-resultado">Partilhar resultado</button>'+
+        (ehHoje ? '<span class="vitoria-proximo" id="vitoria-proximo" aria-live="off"></span>' : '')+
+      '</div>'+
       '<div class="recapitulacao" id="recapitulacao"></div>'+
-      '<button class="btn suave" id="b-partilhar-resultado" style="margin-top:14px">Copiar resultado</button>'+
     '</div>';
+  if (ehHoje) TugleComum.contagemAoVivo(el("#vitoria-proximo"), "Próximo Tugle em ");
 
   var lista = el("#recapitulacao");
   atual.entradas.forEach(function(e){
@@ -755,30 +770,45 @@ async function montarEcraDeVitoria(caixa){
   el("#b-partilhar-resultado").onclick = function(){ partilharResultado(streak); };
 }
 
-function partilharResultado(streak){
+function contarAjudas(){
+  return atual.grelha.colocadas.filter(function(w){ return ajudaPorPalavra[w.entradaId]; }).length;
+}
+
+function textoDePartilha(streak){
   var ordem = atual.grelha.colocadas.slice().sort(function(a,b){
     return (a.dir===b.dir) ? a.num-b.num : (a.dir==="across"?-1:1);
   });
-  var emojis = ordem.map(function(w){ return ajudaPorPalavra[w.entradaId] ? "🟨" : "🟩"; }).join("");
-  var titulo = "Tugle" + (atual.data ? " " + atual.data.split("-").reverse().join("/") : "");
-  var texto = titulo + "\n" + emojis + (streak>1 ? "\n🔥 "+streak+" dias seguidos" : "");
-  if (navigator.clipboard) navigator.clipboard.writeText(texto).then(function(){
-    var b = el("#b-partilhar-resultado"); if (b) b.textContent = "Copiado!";
-  });
+  var quadrados = ordem.map(function(w){ return ajudaPorPalavra[w.entradaId] ? "🟨" : "🟩"; });
+  var linhasEmoji = [];
+  for (var i=0;i<quadrados.length;i+=8) linhasEmoji.push(quadrados.slice(i,i+8).join(""));
+  var numero = TugleComum.numeroPuzzle(atual.id);
+  var data = atual.data ? atual.data.split("-").reverse().slice(0,2).join("/") : "";
+  var titulo = "Tugle" + (numero ? " #" + numero : "") + (data ? " · " + data : "") + " 🎵";
+  var ajudas = contarAjudas();
+  var resumo = ordem.length + "/" + ordem.length + " · " + (ajudas === 0 ? "sem ajudas" : ajudas + " ajuda" + (ajudas===1?"":"s"));
+  if (streak > 1) resumo += " · 🔥 " + streak;
+  return titulo + "\n" + linhasEmoji.join("\n") + "\n" + resumo + "\n" + location.origin.replace(/^https?:\/\//, "");
 }
 
-async function calcularStreak(){
-  var concluidos = await concluidosGuardados();
-  var datas = {};
-  Object.keys(concluidos).forEach(function(id){ if (/^\d{4}-\d{2}-\d{2}$/.test(id)) datas[id] = true; });
-  function fmt(d){
-    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+async function partilharResultado(streak){
+  var texto = textoDePartilha(streak);
+  var b = el("#b-partilhar-resultado");
+  function avisar(msg){ if (b){ var o = "Partilhar resultado"; b.textContent = msg; setTimeout(function(){ b.textContent = o; }, 2200); } }
+  // no telemóvel abre a folha de partilha nativa (WhatsApp, Instagram…)
+  var tactil = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  if (tactil && navigator.share){
+    try { await navigator.share({ text: texto }); return; }
+    catch(e){ if (e && e.name === "AbortError") return; }
   }
-  var cursor = new Date(); cursor.setHours(0,0,0,0);
-  if (!datas[fmt(cursor)]) cursor.setDate(cursor.getDate()-1); // hoje ainda não conta, começa a contar de ontem
-  var streak = 0;
-  while (datas[fmt(cursor)]){ streak++; cursor.setDate(cursor.getDate()-1); }
-  return streak;
+  try { await navigator.clipboard.writeText(texto); avisar("Copiado!"); }
+  catch(e){ window.prompt("Copia o teu resultado:", texto); }
+}
+
+async function calcularSequencia(){
+  return TugleComum.sequencia(await concluidosGuardados());
+}
+async function calcularStreak(){
+  return (await calcularSequencia()).atual;
 }
 
 function paraBase64(t){
@@ -990,6 +1020,7 @@ async function marcarConcluido(puzzleId, semAjuda){
     dados[puzzleId] = !!semAjuda;
     await loja.set(CHAVE_CONCLUIDOS, JSON.stringify(dados));
     if (typeof atualizarBadgeArquivo === "function") atualizarBadgeArquivo();
+    if (typeof mostrarSequenciaNoTopo === "function") mostrarSequenciaNoTopo();
   }
 }
 async function carregarArquivo(){
@@ -1313,13 +1344,15 @@ async function mostrarEstatisticas(){
   var total = ids.length;
   var semAjuda = ids.filter(function(k){ return dados[k] === true; }).length;
   var taxa = total ? Math.round((semAjuda/total)*100) : 0;
-  var streak = await calcularStreak();
+  var seq = await calcularSequencia();
+  var streak = seq.atual;
 
   var linhas = [];
   linhas.push('<div style="display:flex;gap:14px;text-align:center;margin-bottom:16px">');
   linhas.push('<div style="flex:1"><div style="font-size:28px;font-family:var(--serif);color:var(--carvao)">'+total+'</div><div style="font-size:12px">resolvido'+(total===1?'':'s')+'</div></div>');
   linhas.push('<div style="flex:1"><div style="font-size:28px;font-family:var(--serif);color:var(--acento)">'+taxa+'%</div><div style="font-size:12px">taxa de acerto</div></div>');
   linhas.push('<div style="flex:1"><div style="font-size:28px;font-family:var(--serif);color:var(--carvao)">'+streak+'</div><div style="font-size:12px">dia'+(streak===1?'':'s')+' seguido'+(streak===1?'':'s')+'</div></div>');
+  linhas.push('<div style="flex:1"><div style="font-size:28px;font-family:var(--serif);color:var(--carvao)">'+seq.melhor+'</div><div style="font-size:12px">melhor sequência</div></div>');
   linhas.push('</div>');
   linhas.push('<p class="ajuda" style="margin:0">Taxa de acerto = puzzles resolvidos sem nenhuma ajuda, sobre o total resolvido.</p>');
 
@@ -1387,14 +1420,19 @@ el("#cortina-boas-vindas").onclick = function(){ el("#b-fechar-boas-vindas").cli
   var hoje = new Date();
   el("#fita-dia").textContent = hoje.toLocaleDateString("pt-PT", { day:"2-digit", month:"short" });
 })();
-(async function(){
-  var streak = await calcularStreak();
-  if (streak > 1){
-    var span = criar("span", null, "🔥 " + streak);
-    span.style.cssText = "font:600 11px/1 var(--sans);color:var(--acento)";
-    el("#fita-dia").insertAdjacentElement("afterend", span);
-  }
-})();
+async function mostrarSequenciaNoTopo(){
+  var seq = await calcularSequencia();
+  var antigo = el("#fita-streak"); if (antigo) antigo.remove();
+  if (seq.atual < 1) return;
+  var span = criar("span", "fita-streak" + (seq.emRisco ? " em-risco" : ""), "🔥 " + seq.atual);
+  span.id = "fita-streak";
+  span.title = seq.emRisco
+    ? "Sequência de " + seq.atual + " dia" + (seq.atual===1?"":"s") + ". Joga o puzzle de hoje para não a perderes."
+    : seq.atual + " dia" + (seq.atual===1?"":"s") + " seguido" + (seq.atual===1?"":"s");
+  span.setAttribute("aria-label", span.title);
+  el("#fita-dia").insertAdjacentElement("afterend", span);
+}
+mostrarSequenciaNoTopo();
 
 /* ============ badge do arquivo: quantos dias por jogar ============ */
 async function atualizarBadgeArquivo(){

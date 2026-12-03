@@ -123,3 +123,14 @@ def test_ip_do_cliente():
     assert limites.ip_do_cliente(_Pedido({"x-forwarded-for": "1.2.3.4"})) == "1.2.3.4"
     # entradas à esquerda podem ser inventadas pelo cliente: conta a última
     assert limites.ip_do_cliente(_Pedido({"x-forwarded-for": "9.9.9.9, 1.2.3.4"})) == "1.2.3.4"
+
+
+def test_paginas_levam_versao_nos_estaticos():
+    from tugle.rotas import paginas
+
+    for ficheiro in [paginas.FICHEIRO_INICIO, paginas.FICHEIRO_FRONTEND, paginas.FICHEIRO_GUESSER, paginas.FICHEIRO_STREAM]:
+        html = paginas.html_com_versoes(ficheiro)
+        refs = paginas._REF_ESTATICO.findall(ficheiro.read_text(encoding="utf-8"))
+        assert refs, ficheiro.name
+        for _, caminho, _ in refs:
+            assert f'{caminho}?v=' in html, (ficheiro.name, caminho)
