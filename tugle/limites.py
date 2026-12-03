@@ -103,3 +103,11 @@ async def limitar_progresso(request: Request) -> None:
     ip = ip_do_cliente(request)
     if limite_excedido(f"progresso:{ip}", maximo=60, janela_segundos=300):
         raise HTTPException(429, "Demasiados pedidos em pouco tempo.")
+
+
+async def limitar_verificacao(request: Request) -> None:
+    """Confirmar palavras e pedir ajudas: um puzzle são umas dezenas de
+    pedidos, mas tentar letra a letra às cegas fica travado."""
+    ip = ip_do_cliente(request)
+    if limite_excedido(f"verificar:{ip}", maximo=240, janela_segundos=300):
+        raise HTTPException(429, "Demasiadas tentativas em pouco tempo. Espera um pouco.")
