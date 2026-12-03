@@ -18,8 +18,9 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
 
+<link rel="stylesheet" href="/static/css/vinil.css">
 <link rel="stylesheet" href="/static/css/inicio.css">
 
 <script>
@@ -34,17 +35,43 @@
 
 <div class="grelha-fundo" id="grelha-fundo"></div>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.8v16.4a1 1 0 0 0 1.5.86l13.2-8.2a1 1 0 0 0 0-1.72L7.5 2.94A1 1 0 0 0 6 3.8z" fill="currentColor"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9m9 0a6.4 6.4 0 0 0 0-9M4.6 4.6a10.5 10.5 0 0 0 0 14.8m14.8 0a10.5 10.5 0 0 0 0-14.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
 <div class="pagina">
-  <div class="fita">Tugle</div>
-  <h1>Tug<i>le</i></h1>
-  <p class="linha">Palavras cruzadas com música portuguesa. Ouve o excerto, escreve o que reconheces.</p>
-  <div class="botoes">
-    <a class="btn" href="/jogar">Começar</a>
-    <a class="btn vazio" href="/jogar#conta">Entrar</a>
-    <a class="btn contorno" href="/stream">Jogar em stream</a>
+
+  <div class="home-grid">
+    <div class="lp">
+      <div class="disc" aria-hidden="true">
+        <div class="disc-spin">
+          <div class="disc-label"><span>Tugle</span><small>Lado A</small></div>
+        </div>
+        <div class="disc-sheen"></div>
+      </div>
+      <div class="lp-sleeve">
+        <h1 class="wordmark">Tugle</h1>
+        <div class="side" aria-hidden="true"><span class="rpm">33</span></div>
+      </div>
+    </div>
+
+    <div class="home-copy">
+      <p class="linha">Palavras cruzadas com música portuguesa. Ouve o excerto, escreve o que reconheces.</p>
+      <div class="botoes">
+        <a class="btn" href="/jogar"><span>Começar</span><span class="play-dot" aria-hidden="true"><svg><use href="#i-play"/></svg></span></a>
+        <div class="secundarios">
+          <a class="btn vazio" href="/jogar#conta"><svg aria-hidden="true"><use href="#i-user"/></svg>Entrar</a>
+          <a class="btn contorno" href="/stream"><svg aria-hidden="true"><use href="#i-live"/></svg>Jogar em stream</a>
+        </div>
+      </div>
+      <p class="nota">Um puzzle novo todos os dias, à meia-noite.<br>
+        Inicia sessão para levares o teu código, estatísticas e amigos para qualquer dispositivo.</p>
+    </div>
   </div>
-  <p class="nota">Um puzzle novo todos os dias, à meia-noite.<br>
-    Inicia sessão para levares o teu código, estatísticas e amigos para qualquer dispositivo.</p>
 </div>
 
 <footer>
