@@ -57,6 +57,11 @@ class Jogador(Base):
     sem_ajuda: Mapped[int] = mapped_column(Integer, default=0)
     streak: Mapped[int] = mapped_column(Integer, default=0)
     atualizado_em: Mapped[str] = mapped_column(String, default="")
+    # sha256 (hex) do segredo entregue ao dispositivo na primeira escrita
+    # deste código. Sem ele (ou sem a sessão da conta ligada ao código) não
+    # se pode alterar o jogador nem as amizades dele. Nulo nos jogadores
+    # anteriores a isto e nos criados por uma conta — ver rotas/jogadores.py.
+    segredo_hash: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class Amizade(Base):

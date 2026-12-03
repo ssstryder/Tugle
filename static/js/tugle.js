@@ -1241,6 +1241,47 @@ document.addEventListener("keydown", function(ev){
 var CHAVE_CODIGO_JOGADOR = "tugle:codigo-jogador";
 var CHAVE_CONTA_TOKEN = "tugle:conta-token";
 var CHAVE_AMIGOS = "tugle:amigos";
+var CHAVE_SEGREDO_JOGADOR = "tugle:segredo-jogador";
+/* Escapa um valor para o pôr dentro de HTML (texto ou atributo). Nomes e
+   códigos vêm de outros jogadores — nunca podem entrar crus no innerHTML. */
+function esc(v){
+  return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){
+    return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+  });
+}
+/* O servidor entrega um segredo na primeira escrita de cada código; sem
+   ele (ou sem a sessão da conta) não aceita alterar esse código. Guarda-se
+   por código, para o de um jogador sem conta não se misturar com o da conta. */
+async function segredosGuardados(){
+  var s = await loja.get(CHAVE_SEGREDO_JOGADOR);
+  if (!s) return {};
+  try { var m = JSON.parse(s); return (m && typeof m === "object" && !Array.isArray(m)) ? m : {}; } catch(e){ return {}; }
+}
+async function guardarSegredo(codigo, segredo){
+  var m = await segredosGuardados();
+  m[codigo] = segredo;
+  await loja.set(CHAVE_SEGREDO_JOGADOR, JSON.stringify(m));
+}
+/* Pedidos que alteram um código (estatísticas, amizades): levam o segredo
+   e, com sessão iniciada, o token da conta. Vão um de cada vez — se dois
+   saíssem juntos antes de haver segredo, o segundo era recusado (403). */
+var filaEscritasJogador = Promise.resolve();
+function escritaJogador(codigo, caminho, metodo, corpo){
+  var pedido = filaEscritasJogador.then(async function(){
+    var cabecalhos = { "Content-Type": "application/json" };
+    var segredo = (await segredosGuardados())[codigo];
+    if (segredo) cabecalhos["X-Jogador-Segredo"] = segredo;
+    var token = await loja.get(CHAVE_CONTA_TOKEN);
+    if (token) cabecalhos["Authorization"] = "Bearer " + token;
+    var r = await fetch(baseURL() + caminho, { method: metodo, headers: cabecalhos, body: JSON.stringify(corpo) });
+    if (r.ok){
+      try { var dados = await r.clone().json(); if (dados && dados.segredo) await guardarSegredo(codigo, dados.segredo); } catch(e){}
+    }
+    return r;
+  });
+  filaEscritasJogador = pedido.catch(function(){});
+  return pedido;
+}
 function gerarCodigo(){
   var letras = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", c = "";
   for (var i=0;i<6;i++) c += letras[Math.floor(Math.random()*letras.length)];
@@ -1267,7 +1308,7 @@ function renderConta(){
   var caixa = el("#conteudo-conta");
   if (contaAtual){
     el("#titulo-conta").textContent = "A tua conta";
-    caixa.innerHTML = '<p class="ajuda" style="margin:0 0 10px">Sessão iniciada como <strong>'+contaAtual.nome+'</strong> ('+contaAtual.email+').</p>'
+    caixa.innerHTML = '<p class="ajuda" style="margin:0 0 10px">Sessão iniciada como <strong>'+esc(contaAtual.nome)+'</strong> ('+esc(contaAtual.email)+').</p>'
       + '<button class="btn suave" id="b-sair-conta" style="width:auto;white-space:nowrap">Terminar sessão</button>';
     el("#b-sair-conta").onclick = async function(){
       var token = await loja.get(CHAVE_CONTA_TOKEN);
@@ -1360,10 +1401,9 @@ async function enviarEstatisticasProprias(total, semAjuda, streak){
   try {
     var codigo = await obterCodigoProprio();
     var nome = contaAtual ? contaAtual.nome : "Jogador";
-    await fetch(baseURL() + "/jogador/" + codigo, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nome: nome, total: total, sem_ajuda: semAjuda, streak: streak }),
-    });
+    // um 403 (código de outro dispositivo) também fica em silêncio
+    await escritaJogador(codigo, "/jogador/" + encodeURIComponent(codigo), "POST",
+      { nome: nome, total: total, sem_ajuda: semAjuda, streak: streak });
   } catch(e){ /* falha silenciosa — não é crítico para a experiência */ }
 }
 /* A lista de amigos passou a viver no servidor e a ser simétrica: quem te
@@ -1383,10 +1423,7 @@ async function migrarAmigosLocais(codigo){
   var antigos = await amigosEmCache();
   for (var i=0;i<antigos.length;i++){
     try {
-      var r = await fetch(baseURL() + "/amizade", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ codigo: codigo, amigo: antigos[i].codigo }),
-      });
+      var r = await escritaJogador(codigo, "/amizade", "POST", { codigo: codigo, amigo: antigos[i].codigo });
       // 404 = esse código já não existe; não vale a pena voltar a tentar
       if (!r.ok && r.status !== 404 && r.status !== 400) return false;
     } catch(e){ return false; } // sem rede: tenta outra vez para a próxima
@@ -1413,10 +1450,7 @@ async function obterAmigos(){
 async function removerAmigo(codigo){
   var meu = await obterCodigoProprio();
   try {
-    await fetch(baseURL() + "/amizade", {
-      method: "DELETE", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ codigo: meu, amigo: codigo }),
-    });
+    await escritaJogador(meu, "/amizade", "DELETE", { codigo: meu, amigo: codigo });
   } catch(e){}
   await renderListaAmigos();
 }
@@ -1453,17 +1487,17 @@ async function renderListaAmigos(){
   linhas.forEach(function(l){
     if (l.erro){
       html += '<div style="display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--linha);font-size:13px;color:rgba(var(--tinta-rgb),.62)">'
-        + '<span style="flex:1">' + (l.apelido || l.codigo) + ' — código inválido</span>'
-        + '<button data-remover="'+l.codigo+'" style="width:22px;border:0;background:none;color:rgba(var(--tinta-rgb),.62);cursor:pointer;font-size:15px">×</button></div>';
+        + '<span style="flex:1">' + esc(l.apelido || l.codigo) + ' — código inválido</span>'
+        + '<button data-remover="'+esc(l.codigo)+'" style="width:22px;border:0;background:none;color:rgba(var(--tinta-rgb),.62);cursor:pointer;font-size:15px">×</button></div>';
       return;
     }
     var estilo = l.eu ? "font-weight:700;color:var(--acento)" : "color:var(--carvao)";
     html += '<div style="display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--linha);font-size:13.5px;'+estilo+'">'
-      + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (l.apelido || l.codigo) + '</span>'
-      + '<span style="width:34px;text-align:center">' + l.total + '</span>'
-      + '<span style="width:34px;text-align:center">' + l.sem_ajuda + '</span>'
-      + '<span style="width:34px;text-align:center">' + l.streak + '</span>'
-      + '<span style="width:22px;text-align:center">' + (l.eu ? '' : '<button data-remover="'+l.codigo+'" style="border:0;background:none;color:rgba(var(--tinta-rgb),.62);cursor:pointer;font-size:15px">×</button>') + '</span>'
+      + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(l.apelido || l.codigo) + '</span>'
+      + '<span style="width:34px;text-align:center">' + esc(l.total) + '</span>'
+      + '<span style="width:34px;text-align:center">' + esc(l.sem_ajuda) + '</span>'
+      + '<span style="width:34px;text-align:center">' + esc(l.streak) + '</span>'
+      + '<span style="width:22px;text-align:center">' + (l.eu ? '' : '<button data-remover="'+esc(l.codigo)+'" style="border:0;background:none;color:rgba(var(--tinta-rgb),.62);cursor:pointer;font-size:15px">×</button>') + '</span>'
       + '</div>';
   });
   caixa.innerHTML = html;
@@ -1521,11 +1555,13 @@ el("#b-adicionar-amigo").onclick = async function(){
   if (amigos.some(function(a){ return a.codigo === codigoAmigo; })){ aviso.textContent = "Já tens esse amigo na lista."; return; }
   aviso.textContent = "A verificar…";
   try {
-    var r = await fetch(baseURL() + "/amizade", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ codigo: codigoProprio, amigo: codigoAmigo }),
-    });
+    var r = await escritaJogador(codigoProprio, "/amizade", "POST", { codigo: codigoProprio, amigo: codigoAmigo });
     if (r.status === 404){ aviso.textContent = "Não encontrei nenhum jogador com esse código. Ele já abriu a conta dele pelo menos uma vez?"; return; }
+    if (r.status === 403){
+      var erro = null; try { erro = await r.json(); } catch(e){}
+      aviso.textContent = (erro && erro.detail) || "Não tens permissão para alterar este código de jogador.";
+      return;
+    }
     if (!r.ok) throw new Error("estado " + r.status);
     el("#input-codigo-amigo").value = "";
     aviso.textContent = "";
