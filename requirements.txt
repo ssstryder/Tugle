@@ -6,3 +6,4 @@ aiosqlite
 asyncpg
 apscheduler
 bcrypt
+alembic
