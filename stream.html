@@ -151,6 +151,13 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
           <option value="45">45 segundos</option>
         </select>
       </div>
+      <div class="campo-config">
+        <label for="stream-rondas">Rondas</label>
+        <select id="stream-rondas">
+          <option value="auto" selected>Automáticas</option>
+          <option value="manual">Manuais</option>
+        </select>
+      </div>
       <button class="b-comecar" id="b-comecar-jogo">Jogar</button>
     </div>
   </div>
@@ -191,6 +198,7 @@ var CLIENT_ID = "ywi2g8t6ihp1so3zqsl80sbcs6shv6";
       <section class="cartao-pista">
       <div class="progresso" id="linha-progresso"><span id="progresso">A carregar o puzzle de hoje…</span><span class="temporizador-visual" id="temporizador-visual"></span></div>
       <div class="pista" id="pista">—</div>
+      <div class="letras-pista" id="letras-pista" aria-label="Letras reveladas da resposta"></div>
       <div class="meta-pista" id="meta-pista"></div>
       <div id="zona-resposta"></div>
       <div class="controlos">
