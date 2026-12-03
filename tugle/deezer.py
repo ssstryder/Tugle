@@ -18,6 +18,8 @@ from tugle.config import DEEZER
 from tugle.db import Faixa, Sessao
 from tugle.texto import genero_traduzido, limpar_titulo, normalizar
 
+FRACAO_MINIMA_EXITO = 0.25  # fração do rank do maior êxito do artista para uma faixa entrar
+
 
 cliente: httpx.AsyncClient | None = None
 
@@ -104,7 +106,23 @@ async def explorar_artista(artista: str) -> list[dict]:
         print(f"[tugle]   {artista}: falhou a lista de faixas ({erro})")
         return faixas
 
+    # Só os êxitos: a Deezer devolve as faixas por ordem de popularidade, e
+    # ficam as que têm pelo menos um quarto do "rank" do maior êxito. Um
+    # artista grande dá várias; um mais pequeno só as que se conhecem.
+    maior = max((int(f.get("rank") or 0) for f in topo), default=0)
+    minimo_rank = maior * FRACAO_MINIMA_EXITO
+    titulos_vistos = {normalizar(limpar_titulo(f.get("titulo", ""))) for f in faixas}
     for faixa in topo:
+        if int(faixa.get("rank") or 0) < minimo_rank:
+            continue
+        # só faixas em que é o artista principal (nas participações a
+        # resposta "quem canta?" seria outra pessoa) e sem títulos repetidos
+        if normalizar((faixa.get("artist") or {}).get("name", "")) != normalizar(artista):
+            continue
+        chave_titulo = normalizar(limpar_titulo(faixa.get("title", "")))
+        if chave_titulo in titulos_vistos:
+            continue
+        titulos_vistos.add(chave_titulo)
         if not faixa.get("preview") or faixa["id"] in ids_vistos:
             continue
         ids_vistos.add(faixa["id"])
@@ -141,13 +159,19 @@ async def garantir_catalogo(minimo: int, limite_por_chamada: int = 25) -> None:
     é preciso, em vez de tudo de uma só vez."""
     async with Sessao() as sessao:
         total = len((await sessao.execute(select(Faixa.id))).all())
-        if total >= minimo:
+        presentes = {normalizar(a) for a in (await sessao.execute(select(Faixa.artista).distinct())).scalars()}
+        # artistas acabados de acrescentar à lista entram mesmo com o
+        # catálogo já acima do mínimo (senão nunca seriam explorados)
+        em_falta = [a for a in todos_os_artistas() if normalizar(a) not in presentes]
+        if total >= minimo and not em_falta:
             return
 
         print(f"[tugle] catálogo tem {total} faixas, a construir até {minimo} (até {limite_por_chamada} artistas nesta chamada)…")
         explorados = 0
-        for artista in artistas_do_dia(dt.date.today(), len(todos_os_artistas()), todos_os_artistas()):
-            if total >= minimo or explorados >= limite_por_chamada:
+        ordem = em_falta + [a for a in artistas_do_dia(dt.date.today(), len(todos_os_artistas()), todos_os_artistas())
+                            if a not in em_falta]
+        for artista in ordem:
+            if explorados >= limite_por_chamada or (total >= minimo and artista not in em_falta):
                 break
             explorados += 1
             novas = await explorar_artista(artista)
