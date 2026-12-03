@@ -1,10 +1,11 @@
-"""Testes das funções puras do backend: não precisam de rede nem de base de dados."""
+"""Testes das funções puras do backend (pacote tugle): não precisam de rede nem de base de dados."""
 
 import datetime as dt
 
 import pytest
 
-import backend as b
+from tugle import artistas, calendario, limites, texto
+from tugle.grelha import gerar_grelha
 
 
 @pytest.mark.parametrize("ano, esperado", [
@@ -14,14 +15,14 @@ import backend as b
     (2027, dt.date(2027, 3, 28)),
 ])
 def test_calcular_pascoa(ano, esperado):
-    assert b.calcular_pascoa(ano) == esperado
+    assert calendario.calcular_pascoa(ano) == esperado
 
 
 def test_tema_do_dia():
-    assert b.tema_do_dia(dt.date(2026, 12, 25))[0] == "Natal"
-    assert b.tema_do_dia(dt.date(2026, 4, 5))[0] == "Páscoa"
-    assert b.tema_do_dia(dt.date(2026, 2, 17))[0] == "Carnaval"  # Páscoa - 47 dias
-    assert b.tema_do_dia(dt.date(2026, 6, 3)) is None
+    assert calendario.tema_do_dia(dt.date(2026, 12, 25))[0] == "Natal"
+    assert calendario.tema_do_dia(dt.date(2026, 4, 5))[0] == "Páscoa"
+    assert calendario.tema_do_dia(dt.date(2026, 2, 17))[0] == "Carnaval"  # Páscoa - 47 dias
+    assert calendario.tema_do_dia(dt.date(2026, 6, 3)) is None
 
 
 @pytest.mark.parametrize("entrada, esperado", [
@@ -31,7 +32,7 @@ def test_tema_do_dia():
     (None, ""),
 ])
 def test_normalizar(entrada, esperado):
-    assert b.normalizar(entrada) == esperado
+    assert texto.normalizar(entrada) == esperado
 
 
 @pytest.mark.parametrize("entrada, esperado", [
@@ -41,13 +42,13 @@ def test_normalizar(entrada, esperado):
     ("Sem Nada (Parte 1)", "Sem Nada (Parte 1)"),
 ])
 def test_limpar_titulo(entrada, esperado):
-    assert b.limpar_titulo(entrada) == esperado
+    assert texto.limpar_titulo(entrada) == esperado
 
 
 def test_artistas_do_dia_e_deterministico():
     dia = dt.date(2026, 5, 1)
-    assert b.artistas_do_dia(dia, 5) == b.artistas_do_dia(dia, 5)
-    assert len(set(b.artistas_do_dia(dia, 5))) == 5
+    assert artistas.artistas_do_dia(dia, 5) == artistas.artistas_do_dia(dia, 5)
+    assert len(set(artistas.artistas_do_dia(dia, 5))) == 5
 
 
 def _celulas(grelha):
@@ -63,7 +64,7 @@ def _celulas(grelha):
 
 def test_gerar_grelha_coerente():
     respostas = ["AMALIA", "MARIZA", "FADO", "LISBOA", "GUITARRA", "SAUDADE", "TEJO", "ALFAMA"]
-    grelha = b.gerar_grelha([{"id": i, "resposta": r} for i, r in enumerate(respostas)])
+    grelha = gerar_grelha([{"id": i, "resposta": r} for i, r in enumerate(respostas)])
 
     mapa = _celulas(grelha)
     assert all(0 <= r < grelha["linhas"] and 0 <= c < grelha["colunas"] for r, c in mapa)
@@ -75,7 +76,7 @@ def test_gerar_grelha_coerente():
 
 
 def test_gerar_grelha_numeracao_partilhada():
-    grelha = b.gerar_grelha([{"id": 1, "resposta": "FADO"}, {"id": 2, "resposta": "FAMA"}])
+    grelha = gerar_grelha([{"id": 1, "resposta": "FADO"}, {"id": 2, "resposta": "FAMA"}])
     if len(grelha["colocadas"]) == 2:
         a, d = grelha["colocadas"]
         if (a["r"], a["c"]) == (d["r"], d["c"]):
@@ -83,32 +84,32 @@ def test_gerar_grelha_numeracao_partilhada():
 
 
 def test_gerar_grelha_sem_respostas_validas():
-    assert "erro" in b.gerar_grelha([{"id": 1, "resposta": "A"}])
-    assert "erro" in b.gerar_grelha([])
+    assert "erro" in gerar_grelha([{"id": 1, "resposta": "A"}])
+    assert "erro" in gerar_grelha([])
 
 
 def test_limite_excedido(monkeypatch):
     agora = [1000.0]
-    monkeypatch.setattr(b.time, "time", lambda: agora[0])
-    b._PEDIDOS_POR_CHAVE.clear()
+    monkeypatch.setattr(limites.time, "time", lambda: agora[0])
+    limites._PEDIDOS_POR_CHAVE.clear()
     for _ in range(3):
-        assert not b.limite_excedido("t:1", maximo=3, janela_segundos=60)
-    assert b.limite_excedido("t:1", maximo=3, janela_segundos=60)
-    assert not b.limite_excedido("t:2", maximo=3, janela_segundos=60)  # outra chave
+        assert not limites.limite_excedido("t:1", maximo=3, janela_segundos=60)
+    assert limites.limite_excedido("t:1", maximo=3, janela_segundos=60)
+    assert not limites.limite_excedido("t:2", maximo=3, janela_segundos=60)  # outra chave
     agora[0] += 61
-    assert not b.limite_excedido("t:1", maximo=3, janela_segundos=60)
+    assert not limites.limite_excedido("t:1", maximo=3, janela_segundos=60)
 
 
 def test_limitador_apaga_chaves_antigas(monkeypatch):
     agora = [1000.0]
-    monkeypatch.setattr(b.time, "time", lambda: agora[0])
-    b._PEDIDOS_POR_CHAVE.clear()
-    b._ULTIMA_LIMPEZA = 0.0
-    b.limite_excedido("velho", maximo=5, janela_segundos=60)
-    agora[0] += b._JANELA_MAXIMA + b._INTERVALO_LIMPEZA + 1
-    b.limite_excedido("novo", maximo=5, janela_segundos=60)
-    assert "velho" not in b._PEDIDOS_POR_CHAVE
-    assert "novo" in b._PEDIDOS_POR_CHAVE
+    monkeypatch.setattr(limites.time, "time", lambda: agora[0])
+    limites._PEDIDOS_POR_CHAVE.clear()
+    monkeypatch.setattr(limites, "_ULTIMA_LIMPEZA", 0.0)
+    limites.limite_excedido("velho", maximo=5, janela_segundos=60)
+    agora[0] += limites._JANELA_MAXIMA + limites._INTERVALO_LIMPEZA + 1
+    limites.limite_excedido("novo", maximo=5, janela_segundos=60)
+    assert "velho" not in limites._PEDIDOS_POR_CHAVE
+    assert "novo" in limites._PEDIDOS_POR_CHAVE
 
 
 class _Pedido:
@@ -118,7 +119,7 @@ class _Pedido:
 
 
 def test_ip_do_cliente():
-    assert b.ip_do_cliente(_Pedido({})) == "10.0.0.1"
-    assert b.ip_do_cliente(_Pedido({"x-forwarded-for": "1.2.3.4"})) == "1.2.3.4"
+    assert limites.ip_do_cliente(_Pedido({})) == "10.0.0.1"
+    assert limites.ip_do_cliente(_Pedido({"x-forwarded-for": "1.2.3.4"})) == "1.2.3.4"
     # entradas à esquerda podem ser inventadas pelo cliente: conta a última
-    assert b.ip_do_cliente(_Pedido({"x-forwarded-for": "9.9.9.9, 1.2.3.4"})) == "1.2.3.4"
+    assert limites.ip_do_cliente(_Pedido({"x-forwarded-for": "9.9.9.9, 1.2.3.4"})) == "1.2.3.4"
