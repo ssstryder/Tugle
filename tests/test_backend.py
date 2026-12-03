@@ -246,3 +246,20 @@ def test_escolha_evita_respostas_contidas_e_varia_tipos():
         escolher_entrada(f, "semente", usados, tipos)
     assert len([t for t, n in tipos.items() if n]) >= 2
     assert max(tipos.values()) - min(tipos.values()) <= 1
+
+
+# --- Catálogo: êxitos primeiro ------------------------------------------------
+import random as _random
+
+from tugle.puzzle import baralhar_por_popularidade
+
+
+def test_baralhar_prefere_faixas_populares_mas_e_estavel():
+    faixas = [SimpleNamespace(id=str(i), popularidade=i * 1000) for i in range(100)]
+    a = baralhar_por_popularidade(faixas, _random.Random("2026-12-04"))
+    b = baralhar_por_popularidade(faixas, _random.Random("2026-12-04"))
+    assert [f.id for f in a] == [f.id for f in b]
+    soma = 0
+    for s in range(200):
+        soma += sum(f.popularidade for f in baralhar_por_popularidade(faixas, _random.Random(s))[:16]) / 16
+    assert soma / 200 > 55_000  # sem peso seria ~49 500

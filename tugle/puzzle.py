@@ -148,8 +148,7 @@ async def montar_puzzle(data: dt.date) -> dict:
         )
 
     aleatorio = random.Random(data.isoformat())
-    aleatorio.shuffle(candidatas)
-    candidatas = candidatas[:ENTRADAS_POR_PUZZLE]
+    candidatas = baralhar_por_popularidade(candidatas, aleatorio)[:ENTRADAS_POR_PUZZLE]
 
     entradas = []
     respostas_usadas: set[str] = set()
@@ -260,8 +259,7 @@ async def montar_puzzle_modo(data: dt.date, origem: str, decada: int | None) -> 
 
     semente = id_puzzle_modo(data, origem, decada)
     aleatorio = random.Random(semente)
-    aleatorio.shuffle(candidatas)
-    candidatas = candidatas[:ENTRADAS_POR_PUZZLE]
+    candidatas = baralhar_por_popularidade(candidatas, aleatorio)[:ENTRADAS_POR_PUZZLE]
 
     entradas = []
     respostas_usadas: set[str] = set()
@@ -356,6 +354,17 @@ async def gerar_e_guardar(data: dt.date) -> dict:
         await sessao.commit()
     _cache_puzzles[data.isoformat()] = puzzle
     return puzzle
+
+
+def baralhar_por_popularidade(faixas: list, aleatorio: random.Random) -> list:
+    """Baralha dando mais hipóteses às faixas mais ouvidas (amostragem
+    ponderada: chave = u^(1/peso)). O peso vai de 1 (a menos popular do
+    lote) a 4 (a mais popular), pela posição no ranking — as menos
+    conhecidas continuam a poder sair, só que mais raramente."""
+    ordenadas = sorted(faixas, key=lambda f: f.popularidade or 0)
+    n = max(1, len(ordenadas) - 1)
+    peso = {id(f): 1 + 3 * i / n for i, f in enumerate(ordenadas)}
+    return sorted(faixas, key=lambda f: aleatorio.random() ** (1 / peso[id(f)]), reverse=True)
 
 
 def _id_publico(indice: int) -> str:

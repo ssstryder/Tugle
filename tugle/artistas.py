@@ -40,6 +40,12 @@ ARTISTAS = [
     "Marco Paulo",
     # outros
     "Isak", "Zigarro", "Armando Teles",
+    # nova geração (rap, trap, drill)
+    "Waze", "Kappa Jotta", "Lhast", "GSON", "Deezy", "Yuri NR5",
+    "Sippinpurpp", "Bluay", "Jimmy P", "Virgul",
+    # nova geração (pop)
+    "Murta", "Rita Rocha", "Syro", "Nena", "Mimicat",
+    "Ivo Lucas", "Nuno Ribeiro", "Sara Carreira", "Domingues",
 ]
 
 
@@ -54,6 +60,9 @@ ARTISTAS_INTERNACIONAIS = [
     "Charlie Puth", "Shawn Mendes", "Camila Cabello", "Selena Gomez",
     "Miley Cyrus", "Doja Cat", "Lizzo", "Chris Brown", "Frank Ocean",
     "Madonna", "George Michael", "BTS", "Blackpink",
+    "Sabrina Carpenter", "Chappell Roan", "Tate McRae", "Benson Boone",
+    "Gracie Abrams", "Teddy Swims", "Alex Warren", "Lana Del Rey", "ROSÉ",
+    "Jung Kook", "Stray Kids", "PinkPantheress",
     # rock
     "Coldplay", "Imagine Dragons", "Queen", "The Beatles", "Metallica",
     "Linkin Park", "Red Hot Chili Peppers", "Foo Fighters", "Radiohead",
@@ -66,12 +75,16 @@ ARTISTAS_INTERNACIONAIS = [
     "Eminem", "Kendrick Lamar", "Kanye West", "Jay-Z", "Nicki Minaj",
     "Travis Scott", "Cardi B", "Lil Wayne", "Snoop Dogg", "Dr. Dre",
     "Tyler, The Creator", "J. Cole", "Future", "Megan Thee Stallion",
+    "Central Cee", "21 Savage", "Metro Boomin", "Ice Spice", "Lil Nas X",
     # latina
     "Bad Bunny", "Shakira", "Rosalía", "J Balvin", "Karol G", "Maluma",
     "Daddy Yankee", "Ozuna", "Enrique Iglesias", "Ricky Martin",
     "Luis Fonsi", "Anitta",
+    "Feid", "Rauw Alejandro", "Myke Towers", "Peso Pluma", "Quevedo",
+    "Aitana",
     # eletrónica
     "Daft Punk", "Calvin Harris", "David Guetta", "Avicii", "Marshmello",
+    "Martin Garrix", "Tiësto",
     # clássicos
     "Elvis Presley", "Bob Marley", "Stevie Wonder", "Whitney Houston",
     "Bee Gees", "ABBA", "Maroon 5",
